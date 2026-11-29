@@ -70,7 +70,7 @@ function Showcase({ p, index }: { p: ProjectData; index: number }) {
       {/* Tech şeridi — sade mono metin, çip YOK (Meta sadeliği) */}
       <p
         className={`mt-5 font-mono text-xs leading-relaxed ${
-          dark ? "ink-muted opacity-80" : "text-muted-foreground/80"
+          dark ? "ink-muted" : "text-muted-foreground"
         }`}
       >
         {p.techStack}

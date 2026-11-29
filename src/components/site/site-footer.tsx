@@ -5,6 +5,7 @@ import Link from "next/link";
 import { toast } from "sonner";
 import { Globe, Loader2, Mail } from "lucide-react";
 import { SERVICES, SITE, serviceUrl } from "@/lib/site-config";
+import { LegalLinks } from "./legal";
 
 /** Meta.com footer'ındaki bülten bloğu: başlık + e-posta + kaydol */
 function NewsletterForm() {
@@ -190,12 +191,13 @@ export function SiteFooter() {
         </div>
       </div>
 
-      {/* Alt bar — Meta'nın ince telif şeridi */}
+      {/* Alt bar — Meta'nın ince telif şeridi + yasal bağlantılar */}
       <div className="border-t border-border">
-        <div className="section-x flex flex-col items-start justify-between gap-2 py-5 text-xs text-muted-foreground sm:flex-row sm:items-center">
+        <div className="section-x flex flex-col items-start justify-between gap-3 py-5 text-xs text-muted-foreground sm:flex-row sm:items-center">
           <p>
             © {SITE.year} {SITE.legal}. Tüm hakları saklıdır.
           </p>
+          <LegalLinks />
           <p className="inline-flex items-center gap-1.5">
             <span className="relative flex size-1.5">
               <span className="absolute inline-flex h-full w-full animate-ping-soft rounded-full bg-primary" />

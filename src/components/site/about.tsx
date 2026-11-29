@@ -44,7 +44,7 @@ export function About() {
           <p className="mt-3 text-pretty leading-relaxed text-muted-foreground">
             Bugün ERP&apos;den mobil oyuna 7 ürün, 8 servis ve 17 veritabanı rolüyle{" "}
             <strong className="font-semibold text-foreground">{SITE.domain}</strong> çatısı
-            altında — hepsi açık kaynaklı, hepsi ulaşılabilir.
+            altında — hepsi canlı, hepsi ulaşılabilir.
           </p>
 
           <ul className="mt-7 space-y-3.5">
