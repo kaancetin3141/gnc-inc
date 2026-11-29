@@ -10,7 +10,8 @@ User=root
 WorkingDirectory=/opt/gnc/gnc-erp
 EnvironmentFile=-/opt/gnc/gnc-erp/.env
 Environment=NODE_ENV=production
-ExecStart=node node_modules/next/dist/bin/next start -p 3001
+ExecStart=node .next/standalone/server.js
+Environment=PORT=3001
 Restart=always
 RestartSec=6
 StandardOutput=append:/var/log/gnc/erp.log

@@ -21,6 +21,12 @@ for db in gnc_inc gnc_erp kaloriai fruitstorm cubiq; do
   info "  $db → $DEST/$db.sql.gz ($(du -h "$DEST/$db.sql.gz" | cut -f1))"
 done
 
+# ERP SQLite veritabanı (gnc-erp sqlite provider — dosya tabanlı)
+if [[ -d /opt/gnc/gnc-erp/db ]]; then
+  tar -czf "$DEST/gnc-erp-sqlite.tar.gz" -C /opt/gnc/gnc-erp/db . \
+    && info "  gnc-erp SQLite → $DEST/gnc-erp-sqlite.tar.gz ($(du -h "$DEST/gnc-erp-sqlite.tar.gz" | cut -f1))"
+fi
+
 # Kullanıcı yüklemeleri (ERP faturaları, oyun temaları vs.)
 for dir in /opt/gnc/gnc-erp/public/uploads /opt/gnc/kaloriai/public/uploads; do
   [[ -d "$dir" ]] && tar -czf "$DEST/$(basename "$(dirname "$dir")")-uploads.tar.gz" -C "$dir" . \

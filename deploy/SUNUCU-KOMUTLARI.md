@@ -8,7 +8,7 @@
 | Servis | Port | Alan Adı | Veritabanı (PostgreSQL 17) |
 |---|---|---|---|
 | **gnc-inc** (bu site) | **3000** | www.gncinc.online | `gnc_inc` |
-| **GNC ERP & CRM** | **3001** | crm.gncinc.online | `gnc_erp` |
+| **GNC ERP & CRM** | **3001** | crm.gncinc.online | SQLite (`db/gnc-erp.db`) |
 | **Randevu** | **3002** | randevu.gncinc.online + `*.{slug}` | ERP API üzerinden |
 | **KaloriAI** | **3003** | kaloriai.gncinc.online | `kaloriai` |
 | **Fruit Storm** | **3004** | fruitstorm.gncinc.online | `fruitstorm` |

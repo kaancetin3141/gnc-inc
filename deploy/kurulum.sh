@@ -210,8 +210,9 @@ APPS_NEXT=(gnc-inc gnc-erp kaloriai fruitstorm)
 if [[ "$MODE" == "ana-site" ]]; then
   APPS_NEXT=(gnc-inc)
 else
-  # --- gnc-erp (3001) ---
-  write_env "$BASE_DIR/gnc-erp" "$(PGURL gnc_erp_user "${PASS[gnc_erp]}" gnc_erp)"
+  # --- gnc-erp (3001) — SQLite tabanlı (repo şeması sqlite provider; PG DEĞİL) ---
+  # Mutlak path'li SQLite URL: standalone server'da cwd'den bağımsız çalışır.
+  write_env "$BASE_DIR/gnc-erp" "file:/opt/gnc/gnc-erp/db/gnc-erp.db"
   # --- randevu (3002) — kendi DB'si yok, ERP API'sine bağlanır ---
   [[ -f "$BASE_DIR/randevu/.env" ]] || cat > "$BASE_DIR/randevu/.env" <<EOF
 CRM_BASE_URL=http://127.0.0.1:3001
@@ -264,7 +265,6 @@ info "Seed verileri…"
 ( cd "$BASE_DIR/gnc-inc" && bun run prisma/seed.ts || true )
 if [[ "$MODE" != "ana-site" ]]; then
   ( cd "$BASE_DIR/kaloriai" && bun run prisma/seed.ts || bunx prisma db seed || true )
-  ( cd "$BASE_DIR/gnc-erp" && curl -s -X POST http://127.0.0.1:3001/api/seed >/dev/null || true )
 fi
 
 # ----------------------------------------------------------------------------
@@ -385,7 +385,7 @@ module.exports = {
     { name: "gnc-inc",     cwd: "$BASE_DIR/gnc-inc",     script: "$NODE_BIN", args: ".next/standalone/server.js", interpreter: "none", max_memory_restart: "300M",
       env: { NODE_ENV: "production", PORT: "3000", HOSTNAME: "127.0.0.1", DATABASE_URL: "$(PGURL gnc_inc_user "${PASS[gnc_inc]}" gnc_inc)", NEXT_PUBLIC_SERVICES_MODE: "production" } },
     { name: "gnc-erp",     cwd: "$BASE_DIR/gnc-erp",     script: "$NODE_BIN", args: ".next/standalone/server.js", interpreter: "none", max_memory_restart: "400M",
-      env: { NODE_ENV: "production", PORT: "3001", HOSTNAME: "127.0.0.1", TZ: "Europe/Istanbul", DATABASE_URL: "$(PGURL gnc_erp_user "${PASS[gnc_erp]}" gnc_erp)" } },
+      env: { NODE_ENV: "production", PORT: "3001", HOSTNAME: "127.0.0.1", TZ: "Europe/Istanbul", DATABASE_URL: "file:/opt/gnc/gnc-erp/db/gnc-erp.db" } },
     { name: "randevu",     cwd: "$BASE_DIR/randevu",     script: "$BUN_BIN", args: "index.ts", interpreter: "none", max_memory_restart: "150M",
       env: { NODE_ENV: "production", CRM_BASE_URL: "http://127.0.0.1:3001", BASE_DOMAIN: "$DOMAIN" } },
     { name: "kaloriai",    cwd: "$BASE_DIR/kaloriai",    script: "$NODE_BIN", args: ".next/standalone/server.js", interpreter: "none", max_memory_restart: "400M",
@@ -405,6 +405,11 @@ fi
 chmod 600 "$BASE_DIR/ecosystem.config.cjs"
 pm2 start "$BASE_DIR/ecosystem.config.cjs" --update-env
 pm2 save
+
+# --- ERP ilk veri tohumu: servis ayağa kalktıktan sonra dene (hata es geçilir) ---
+if [[ "$MODE" != "ana-site" ]]; then
+  ( sleep 8; curl -s -m 30 -X POST http://127.0.0.1:3001/api/seed >/dev/null 2>&1 ) || true
+fi
 
 # ----------------------------------------------------------------------------
 # 7) nginx + sertifikalar
