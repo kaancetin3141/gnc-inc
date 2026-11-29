@@ -12,6 +12,11 @@ info() { echo "[$(date '+%H:%M:%S')] $*"; }
 
 info "PostgreSQL dump başlıyor…"
 for db in gnc_inc gnc_erp kaloriai fruitstorm cubiq; do
+  # Veritabanı yoksa atla (ör. ana-site modunda yalnız gnc_inc bulunur)
+  if ! sudo -u postgres psql -tAc "SELECT 1 FROM pg_database WHERE datname='$db'" | grep -q 1; then
+    info "  $db yok — atlandı"
+    continue
+  fi
   sudo -u postgres pg_dump "$db" | gzip > "$DEST/$db.sql.gz"
   info "  $db → $DEST/$db.sql.gz ($(du -h "$DEST/$db.sql.gz" | cut -f1))"
 done

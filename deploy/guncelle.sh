@@ -85,8 +85,11 @@ for r in "${BUILD_REPOS[@]}"; do
   [[ -d "$d" ]] || continue
   # KaloriAI: middleware.ts derlemeyi bozuyor — kaldır (repo içi dev script de aynısını yapar)
   [[ "$r" == "kaloriai" ]] && rm -f "$d/src/middleware.ts" || true
+  # Node heap limiti RAM'e göre (≤2GB RAM → 1024MB; t3.micro dostu)
+  TOTAL_MB=$(awk '/MemTotal/ {printf "%d", $2/1024}' /proc/meminfo)
+  BUILD_MEM=2048; [[ $TOTAL_MB -le 2048 ]] && BUILD_MEM=1024
   info "$r: next build…"
-  ( cd "$d" && NODE_OPTIONS=--max-old-space-size=2048 NEXT_TELEMETRY_DISABLED=1 \
+  ( cd "$d" && NODE_OPTIONS=--max-old-space-size=$BUILD_MEM NEXT_TELEMETRY_DISABLED=1 \
      node_modules/.bin/next build )  # node runtime — `bunx` React SSR prerender'ı kırıyor
   if [[ -d "$d/.next/standalone" ]]; then
     cp -r "$d/.next/static" "$d/.next/standalone/.next/"

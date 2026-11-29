@@ -6,14 +6,15 @@ Bu klasör, **GNC ekosisteminin tamamına ait sunucu kurulum dosyalarını** bar
 ```
 deploy/
 ├── hazirlik.sh                   # SIFIR sunucuda tek komutla hazır hale getirir (curl | sudo bash)
-├── kurulum.sh                    # Tek komutla tam kurulum (PG17 + 8 servis + nginx + SSL)
+├── kurulum.sh                    # Tek komutla tam kurulum (PG17 + 8 servis + nginx + SSL) — mod: tum | ana-site
 ├── AWS-T3-KURULUM.md             # 🆕 AWS EC2 t3.micro (1GB RAM) adım adım kurulum rehberi
 ├── guncelle.sh                   # Tek komutla tüm ekosistemi güncelle (git pull + build + restart)
 ├── servis.sh                     # Tek komutla servis yönetimi (durum | baslat | durdur | saglik | loglar)
 ├── backup.sh                     # Günlük PostgreSQL + upload yedeklemesi (14 gün rotasyon)
 ├── SUNUCU-KOMUTLARI.md           # Port haritası + operasyon referansı
 ├── nginx/
-│   └── gncinc.online.conf         # 8 alt alan adı + wildcard randevu vhost'ları
+│   ├── gncinc.online.conf        # 8 alt alan adı + wildcard randevu vhost'ları (tum modu)
+│   └── ana-site.conf             # 🆕 sadece www + kök (ana-site modu — düşük RAM'li sunucular)
 ├── systemd/
 │   └── gnc-*.service             # pm2 yerine systemd tercih edenler için 8 unit
 └── env/
@@ -22,14 +23,27 @@ deploy/
 
 ## Hızlı Başlangıç — Otomatik Komutlar
 
-### Taze bir VPS'te (her şey otomatik)
+### Taze bir VPS'te (her şey otomatik — 8 servis)
 ```bash
 curl -fsSL https://raw.githubusercontent.com/kaancetin3141/gnc-inc/main/deploy/hazirlik.sh | sudo bash
 ```
 
+### AWS t3.micro / düşük RAM'li sunucuda — SADECE ANA SİTE (önerilen)
+```bash
+curl -fsSL https://raw.githubusercontent.com/kaancetin3141/gnc-inc/main/deploy/hazirlik.sh | sudo bash -s -- ana-site
+```
+Yalnızca gnc-inc (port 3000) kurulur — ~450MB RAM ile 1GB makinede rahat çalışır.
+Ayrıntılı AWS rehberi: [`AWS-T3-KURULUM.md`](./AWS-T3-KURULUM.md)
+
 ### Depo zaten elinizdeyse
 ```bash
-sudo bash deploy/kurulum.sh
+sudo bash deploy/kurulum.sh              # tüm ekosistem (8 servis)
+sudo bash deploy/kurulum.sh ana-site     # sadece ana site (gnc-inc)
+```
+
+### ana-site → tüm ekosisteme geçiş (sunucu büyütülünce, tek komut)
+```bash
+sudo bash deploy/kurulum.sh tum          # eksikleri tamamlar, veriler korunur
 ```
 
 ### Günlük yönetim

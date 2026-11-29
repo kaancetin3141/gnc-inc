@@ -7,7 +7,11 @@
 #   8 servis: gnc-inc(3000) gnc-erp(3001) randevu(3002) kaloriai(3003)
 #            fruitstorm(3004) cubiq(3005) petguardian(3006) gridpop(3007)
 #
-# Kullanım:  sudo bash deploy/kurulum.sh
+# Kullanım:
+#   sudo bash deploy/kurulum.sh              → TÜM EKOSİSTEM (8 servis, port 3000-3007)
+#   sudo bash deploy/kurulum.sh ana-site     → SADECE ANA SİTE (gnc-inc, port 3000)
+#        ↑ AWS t3.micro (1GB RAM) gibi düşük RAM'li sunucular için ÖNERİLEN mod:
+#          ~450MB RAM ile rahat çalışır. Sonradan "tum" ile tüm ekosisteme geçilir.
 #   AWS EC2 (t3.micro dâhil): ssh -i key.pem ubuntu@<ip> sonrası aynı komut.
 #   t3.micro (1GB RAM) otomatik algılanır: 4GB swap + PostgreSQL düşük bellek
 #   profili + 1024MB Node derleme limiti + pm2 max_memory_restart uygulanır.
@@ -24,9 +28,14 @@ DB_PASS_PREFIX="gnc"
 # Betiğin kendi bulunduğu klasör — göreli path kırılganlığına karşı
 DEPLOY_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
+# Kurulum modu: "tum" (varsayılan, 8 servis) | "ana-site" (sadece gnc-inc —
+# ana kurumsal site; düşük RAM'li sunucular. Sonradan "tum" ile genişletilir)
+MODE="${1:-tum}"
+
 info()  { echo -e "\033[0;32m[+]\033[0m $*"; }
 warn()  { echo -e "\033[0;33m[!]\033[0m $*"; }
 err()   { echo -e "\033[0;31m[x]\033[0m $*" >&2; }
+case "$MODE" in tum|ana-site) ;; *) err "Bilinmeyen mod: $MODE (geçerli: tum | ana-site)"; exit 1;; esac
 
 [[ $EUID -eq 0 ]] || { err "Root olarak çalıştırın: sudo bash $0"; exit 1; }
 
@@ -123,6 +132,10 @@ DBs=(
   "fruitstorm:fruitstorm_user"
   "cubiq:cubiq_user"
 )
+if [[ "$MODE" == "ana-site" ]]; then
+  DBs=("gnc_inc:gnc_inc_user")   # ana site tek veritabanı — RAM dostu
+  info "ANA-SİTE modu: yalnızca gnc-inc (port 3000) kurulacak"
+fi
 declare -A PASS
 for pair in "${DBs[@]}"; do
   db="${pair%%:*}"; user="${pair##*:}"
@@ -151,14 +164,18 @@ clone() {
     git clone "https://github.com/kaancetin3141/$url.git" "$BASE_DIR/$name"
   fi
 }
-clone gnc-inc      gnc-inc
-clone gnc-erp      gnc-erp
-clone randevu      randevu
-clone kaloriai     KaloriAI
-clone fruitstorm   fruit-storm
-clone cubiq        cubiq
-clone petguardian  PetGuardian
-clone gridpop      gridpop
+if [[ "$MODE" == "ana-site" ]]; then
+  clone gnc-inc gnc-inc
+else
+  clone gnc-inc      gnc-inc
+  clone gnc-erp      gnc-erp
+  clone randevu      randevu
+  clone kaloriai     KaloriAI
+  clone fruitstorm   fruit-storm
+  clone cubiq        cubiq
+  clone petguardian  PetGuardian
+  clone gridpop      gridpop
+fi
 
 # ----------------------------------------------------------------------------
 # 5) Uygulamalar: .env + kurulum + build
@@ -174,34 +191,43 @@ EOF
 }
 PGURL() { echo "postgresql://$1:$2@127.0.0.1:5432/$3"; }
 
-# --- gnc-inc (3000) ---
+# --- gnc-inc (3000) — ANA SİTE, her modda kurulur ---
 write_env "$BASE_DIR/gnc-inc" "$(PGURL gnc_inc_user "${PASS[gnc_inc]}" gnc_inc)"
-# --- gnc-erp (3001) ---
-write_env "$BASE_DIR/gnc-erp" "$(PGURL gnc_erp_user "${PASS[gnc_erp]}" gnc_erp)"
-# --- randevu (3002) — kendi DB'si yok, ERP API'sine bağlanır ---
-[[ -f "$BASE_DIR/randevu/.env" ]] || cat > "$BASE_DIR/randevu/.env" <<EOF
+
+# Bu modda derlenecek Next.js uygulamaları
+APPS_NEXT=(gnc-inc gnc-erp kaloriai fruitstorm)
+if [[ "$MODE" == "ana-site" ]]; then
+  APPS_NEXT=(gnc-inc)
+else
+  # --- gnc-erp (3001) ---
+  write_env "$BASE_DIR/gnc-erp" "$(PGURL gnc_erp_user "${PASS[gnc_erp]}" gnc_erp)"
+  # --- randevu (3002) — kendi DB'si yok, ERP API'sine bağlanır ---
+  [[ -f "$BASE_DIR/randevu/.env" ]] || cat > "$BASE_DIR/randevu/.env" <<EOF
 CRM_BASE_URL=http://127.0.0.1:3001
 BASE_DOMAIN=$DOMAIN
 EOF
-# --- kaloriai (3003) ---
-write_env "$BASE_DIR/kaloriai" "$(PGURL kaloriai_user "${PASS[kaloriai]}" kaloriai)"
-# --- fruitstorm (3004) ---
-write_env "$BASE_DIR/fruitstorm" "$(PGURL fruitstorm_user "${PASS[fruitstorm]}" fruitstorm)"
-# --- cubiq (3005) ---
-write_env "$BASE_DIR/cubiq" "$(PGURL cubiq_user "${PASS[cubiq]}" cubiq)"
+  # --- kaloriai (3003) ---
+  write_env "$BASE_DIR/kaloriai" "$(PGURL kaloriai_user "${PASS[kaloriai]}" kaloriai)"
+  # --- fruitstorm (3004) ---
+  write_env "$BASE_DIR/fruitstorm" "$(PGURL fruitstorm_user "${PASS[fruitstorm]}" fruitstorm)"
+  # --- cubiq (3005) ---
+  write_env "$BASE_DIR/cubiq" "$(PGURL cubiq_user "${PASS[cubiq]}" cubiq)"
+fi
 
 info "Bağımlılıklar ve derlemeler (uzun sürebilir)…"
-for app in gnc-inc gnc-erp kaloriai fruitstorm; do
+for app in "${APPS_NEXT[@]}"; do
   ( cd "$BASE_DIR/$app" && bun install --frozen-lockfile 2>/dev/null || bun install \
       && bunx prisma generate \
       && bunx prisma db push --accept-data-loss )
 done
-( cd "$BASE_DIR/cubiq" && bun install && bunx prisma db push --accept-data-loss )
-( cd "$BASE_DIR/randevu" && bun install 2>/dev/null || true )
+if [[ "$MODE" != "ana-site" ]]; then
+  ( cd "$BASE_DIR/cubiq" && bun install && bunx prisma db push --accept-data-loss )
+  ( cd "$BASE_DIR/randevu" && bun install 2>/dev/null || true )
+fi
 
 BUILD_MEM=2048; [[ $TOTAL_MB -le 2048 ]] && BUILD_MEM=1024
 info "Üretim derlemeleri (output: standalone; Node heap limiti ${BUILD_MEM}MB — RAM'e göre)…"
-for app in gnc-inc gnc-erp kaloriai fruitstorm; do
+for app in "${APPS_NEXT[@]}"; do
   # KaloriAI: middleware.ts derlemeyi bozuyor — kaldır (repo içi dev script de aynısını yapar)
   [[ "$app" == "kaloriai" ]] && rm -f "$BASE_DIR/$app/src/middleware.ts" || true
   ( cd "$BASE_DIR/$app" && NODE_OPTIONS=--max-old-space-size=$BUILD_MEM NEXT_TELEMETRY_DISABLED=1 \
@@ -216,8 +242,10 @@ done
 # Seed'ler
 info "Seed verileri…"
 ( cd "$BASE_DIR/gnc-inc" && bun run prisma/seed.ts || true )
-( cd "$BASE_DIR/kaloriai" && bun run prisma/seed.ts || bunx prisma db seed || true )
-( cd "$BASE_DIR/gnc-erp" && curl -s -X POST http://127.0.0.1:3001/api/seed >/dev/null || true )
+if [[ "$MODE" != "ana-site" ]]; then
+  ( cd "$BASE_DIR/kaloriai" && bun run prisma/seed.ts || bunx prisma db seed || true )
+  ( cd "$BASE_DIR/gnc-erp" && curl -s -X POST http://127.0.0.1:3001/api/seed >/dev/null || true )
+fi
 
 # ----------------------------------------------------------------------------
 # 6) pm2 ile servisler — TÜM Next uygulamaları output:standalone olduğu için
@@ -225,7 +253,20 @@ info "Seed verileri…"
 #    petguardian/gridpop: Flutter repoları sunucu çalıştırmaz; gnc-inc içindeki
 #    mini-landing vitrinleri 3006/3007'yi servisler.
 # ----------------------------------------------------------------------------
-info "pm2 süreçleri tanımlanıyor…"
+info "pm2 süreçleri tanımlanıyor (mod: $MODE)…"
+if [[ "$MODE" == "ana-site" ]]; then
+cat > "$BASE_DIR/ecosystem.config.cjs" <<EOF
+// GNC — ANA-SİTE modu: yalnızca gnc-inc (port 3000) — düşük RAM'li sunucular
+// (AWS t3.micro vb.). Tüm ekosisteme geçiş: sudo bash deploy/kurulum.sh tum
+// max_memory_restart: süreç şişerse pm2 otomatik yeniden başlatır.
+module.exports = {
+  apps: [
+    { name: "gnc-inc", cwd: "$BASE_DIR/gnc-inc", script: "bun", args: ".next/standalone/server.js", max_memory_restart: "300M",
+      env: { NODE_ENV: "production", PORT: "3000", HOSTNAME: "127.0.0.1", DATABASE_URL: "$(PGURL gnc_inc_user "${PASS[gnc_inc]}" gnc_inc)", NEXT_PUBLIC_SERVICES_MODE: "production" } },
+  ],
+};
+EOF
+else
 cat > "$BASE_DIR/ecosystem.config.cjs" <<EOF
 // GNC ekosistemi — pm2 süreç tanımları (port 3000-3007)
 // Bu dosya kurulum.sh tarafından parolalarla birlikte üretilir (0600 önerilir).
@@ -252,6 +293,7 @@ module.exports = {
   ],
 };
 EOF
+fi
 chmod 600 "$BASE_DIR/ecosystem.config.cjs"
 pm2 start "$BASE_DIR/ecosystem.config.cjs" --update-env
 pm2 save
@@ -260,20 +302,25 @@ pm2 save
 # 7) nginx + sertifikalar
 # ----------------------------------------------------------------------------
 info "nginx yapılandırması…"
-cp "$DEPLOY_DIR/nginx/gncinc.online.conf" /etc/nginx/sites-available/gncinc.online.conf
+HOSTS=("$DOMAIN" "www.$DOMAIN")
+CERT_ARGS=(-d "$DOMAIN" -d "www.$DOMAIN")
+if [[ "$MODE" == "ana-site" ]]; then
+  cp "$DEPLOY_DIR/nginx/ana-site.conf" /etc/nginx/sites-available/gncinc.online.conf
+else
+  cp "$DEPLOY_DIR/nginx/gncinc.online.conf" /etc/nginx/sites-available/gncinc.online.conf
+  HOSTS+=("crm.$DOMAIN" "randevu.$DOMAIN" "kaloriai.$DOMAIN" "fruitstorm.$DOMAIN" "cubiq.$DOMAIN" "petguardian.$DOMAIN" "gridpop.$DOMAIN")
+  CERT_ARGS+=(-d "crm.$DOMAIN" -d "randevu.$DOMAIN" -d "kaloriai.$DOMAIN" -d "fruitstorm.$DOMAIN" -d "cubiq.$DOMAIN" -d "petguardian.$DOMAIN" -d "gridpop.$DOMAIN")
+fi
 ln -sf /etc/nginx/sites-available/gncinc.online.conf /etc/nginx/sites-enabled/
 rm -f /etc/nginx/sites-enabled/default
 nginx -t && systemctl reload nginx
 
 info "Let's Encrypt sertifikaları…"
 apt-get install -y certbot python3-certbot-nginx
-for sub in "" www crm randevu kaloriai fruitstorm cubiq petguardian gridpop; do
-  host="$sub.$DOMAIN"; [[ -z "$sub" ]] && host="$DOMAIN"
+for host in "${HOSTS[@]}"; do
   dig +short "$host" | grep -q . || warn "$host DNS kaydı yok — atlanıyor"
 done
-certbot --nginx -d "$DOMAIN" -d "www.$DOMAIN" -d "crm.$DOMAIN" -d "randevu.$DOMAIN" \
-  -d "kaloriai.$DOMAIN" -d "fruitstorm.$DOMAIN" -d "cubiq.$DOMAIN" \
-  -d "petguardian.$DOMAIN" -d "gridpop.$DOMAIN" --redirect -n --agree-tos \
+certbot --nginx "${CERT_ARGS[@]}" --redirect -n --agree-tos \
   -m "admin@$DOMAIN" || warn "certbot ilk denemede sertifika alamadı — DNS'i kontrol edip 'certbot --nginx' ile tekrar deneyin"
 
 # ----------------------------------------------------------------------------
@@ -292,7 +339,9 @@ install -m 755 "$DEPLOY_DIR/backup.sh" /usr/local/bin/gnc-backup
 # ----------------------------------------------------------------------------
 info "Port sağlık kontrolü…"
 sleep 5
-for port in 3000 3001 3002 3003 3004 3005 3006 3007; do
+PORTS=(3000 3001 3002 3003 3004 3005 3006 3007)
+[[ "$MODE" == "ana-site" ]] && PORTS=(3000)
+for port in "${PORTS[@]}"; do
   code=$(curl -s -o /dev/null -w "%{http_code}" -m 5 "http://127.0.0.1:$port/" || echo 000)
   if [[ "$code" =~ ^[23] ]]; then info ":$port → HTTP $code ✓";
   else warn ":$port → HTTP $code (pm2 logs ile inceleyin)"; fi
@@ -300,7 +349,11 @@ done
 
 echo
 echo "\033[0;32m==============================================\033[0m"
-info "KURULUM TAMAMLANDI — https://www.$DOMAIN"
+info "KURULUM TAMAMLANDI (mod: $MODE) — https://www.$DOMAIN"
+if [[ "$MODE" == "ana-site" ]]; then
+  info "Şu an yalnızca ANA SİTE (gnc-inc) yayında — bellek dostu mod (~450MB RAM)"
+  info "Tüm ekosisteme geçiş: sudo bash $DEPLOY_DIR/kurulum.sh tum"
+fi
 info "Tek komutla yönetim:  sudo bash $DEPLOY_DIR/servis.sh durum"
 info "Tek komutla güncelleme: sudo bash $DEPLOY_DIR/guncelle.sh"
 info "Komut referansı: deploy/SUNUCU-KOMUTLARI.md"

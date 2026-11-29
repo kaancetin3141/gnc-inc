@@ -26,16 +26,29 @@ tasarımsal olarak yoktur). PetGuardian ve GridPop istemci taraflı depolamalıd
 
 ## İlk Kurulum — TAM OTOMATİK
 
-### Sıfır bir sunucuda (tek komut)
+### Sıfır bir sunucuda (tek komut — tüm ekosistem)
 ```bash
 curl -fsSL https://raw.githubusercontent.com/kaancetin3141/gnc-inc/main/deploy/hazirlik.sh | sudo bash
 ```
 Bu komut: git'i kurar → gnc-inc'i klonlar → `kurulum.sh`'ı çalıştırır → PostgreSQL 17,
 8 servis, nginx, SSL ve yedekleme cron'u dahil HER ŞEY hazır olur.
 
+### AWS t3.micro / düşük RAM'li sunucu — SADECE ANA SİTE
+```bash
+curl -fsSL https://raw.githubusercontent.com/kaancetin3141/gnc-inc/main/deploy/hazirlik.sh | sudo bash -s -- ana-site
+```
+Yalnızca gnc-inc (port 3000) + gnc_inc veritabanı + www SSL kurulur (~450MB RAM).
+Ayrıntı: [`AWS-T3-KURULUM.md`](./AWS-T3-KURULUM.md)
+
 ### Depo elde mevcutsa
 ```bash
-sudo bash deploy/kurulum.sh          # her şey: PG, 8 servis, nginx, SSL, yedek cron
+sudo bash deploy/kurulum.sh              # her şey: PG, 8 servis, nginx, SSL, yedek cron
+sudo bash deploy/kurulum.sh ana-site     # sadece ana site (gnc-inc, port 3000)
+```
+
+### ana-site → tüm ekosisteme geçiş (sunucu RAM'i büyütülünce)
+```bash
+sudo bash deploy/kurulum.sh tum          # eksik repo/DB/nginx/SSL'i tamamlar, veriler korunur
 ```
 
 ## Otomatik Operasyon Komutları (v5.0)

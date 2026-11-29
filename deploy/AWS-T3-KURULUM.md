@@ -1,16 +1,19 @@
-# AWS EC2 t3.micro Ubuntu — GNC Ekosistemi Kurulum Rehberi
+# AWS EC2 t3.micro Ubuntu — GNC ANA SİTE Kurulum Rehberi
 
 > Bu rehber, Amazon AWS'den aldığın **t3.micro** (2 vCPU · **1GB RAM** · Ubuntu)
-> instance'ına GNC'nin **8 projesini** (gnc-inc, gnc-erp, randevu, kaloriai,
-> fruitstorm, cubiq, petguardian, gridpop) sıfırdan kurman için adım adım yazıldı.
+> instance'ına **ana kurumsal siteyi (gnc-inc)** sıfırdan kurman için adım adım yazıldı.
+> Sunucu ANA SİTE sunucusu olarak kullanılacak; diğer 7 proje (ERP, randevu,
+> kaloriai, fruitstorm, cubiq, petguardian, gridpop) ileride sunucu büyütülünce
+> **tek komutla** eklenir.
 >
-> ⚠️ **Önce şu iki cümleyi oku:**
-> 1. `kurulum.sh` **t3.micro'yu otomatik algılar** ve kendini 1GB RAM'e göre
+> ⚠️ **Önce şu üç cümleyi oku:**
+> 1. Bu sunucu **ANA SİTE sunucusu** olacak → **`ana-site` modunu** kullan:
+>    yalnızca gnc-inc kurulur ve **~450MB RAM** ile t3.micro'da rahat çalışır.
+> 2. `kurulum.sh` **t3.micro'yu otomatik algılar** ve kendini 1GB RAM'e göre
 >    ayarlar (4GB swap, PostgreSQL düşük bellek profili, 1024MB derleme limiti,
 >    pm2 bellek koruması). Ekstra hiçbir şey yapmana gerek yok.
-> 2. t3.micro **demo ve düşük trafik için yeterlidir**. Gerçek müşteri kullanımı
->    (ERP canlı veri + randevu + diğerleri) için en az **t3.small (2GB, ~$15/ay)**
->    önerilir. 1GB'da 8 servis + PostgreSQL çalışır ama yoğun anlarda yavaşlar.
+> 3. Sonradan sunucuyu büyütürsen (t3.small/2GB+) **tek komutla** tüm ekosisteme
+>    geçersin: `sudo bash /opt/gnc/gnc-inc/deploy/kurulum.sh tum`
 
 ---
 
@@ -64,6 +67,9 @@ Instance durdurulup açılsa bile IP değişmesin diye:
 | `gridpop` | A | `3.122.45.67` |
 | `*` (wildcard) | A | `3.122.45.67` — randevu alt şirketleri (`firma.gncinc.online`) için |
 
+> **ana-site modunda asgari gereken: `@` + `www`.** Diğer kayıtları şimdiden
+> yönlendirmen zarar vermez; tüm ekosisteme geçtiğinde hazır olur.
+
 > SSL sertifikaları ancak DNS yayıldıktan sonra alınabilir. Kurulumu DNS'ten
 > önce yaptıysan sertifika adımı atlanır; sonra `sudo certbot --nginx` ile tamamlayabilirsin.
 
@@ -85,9 +91,9 @@ ssh -i gnc-key.pem ubuntu@3.122.45.67
 sudo apt update && sudo apt upgrade -y
 ```
 
-### 2.3 TEK KOMUTLA TAM KURULUM
+### 2.3 TEK KOMUTLA KURULUM — ANA SİTE MODU (önerilen)
 ```bash
-curl -fsSL https://raw.githubusercontent.com/kaancetin3141/gnc-inc/main/deploy/hazirlik.sh | sudo bash
+curl -fsSL https://raw.githubusercontent.com/kaancetin3141/gnc-inc/main/deploy/hazirlik.sh | sudo bash -s -- ana-site
 ```
 
 Bu komut şunları **otomatik** yapar:
@@ -97,20 +103,29 @@ Bu komut şunları **otomatik** yapar:
 | Sistem paketleri | nginx, PostgreSQL, git, ufw, fail2ban | — |
 | **Swap** | Disk üzerinde takas alanı | **4GB** (1GB RAM'de hayati; swap'siz derleme %99 OOM olur) |
 | **PostgreSQL ayarı** | — | **Düşük bellek profili** (shared_buffers 128MB, max_conn 40) |
-| 5 veritabanı | gnc_inc, gnc_erp, kaloriai, fruitstorm, cubiq + ayrı kullanıcı/şifre her biri | — |
-| 8 repo | GitHub'dan `/opt/gnc/` altına klonlar | — |
-| `.env` dosyaları | Her uygulamaya kendi DB URL'i | — |
-| `bun install` + `prisma db push` | Bağımlılıklar + şemalar | Sırayla (paralel değil) |
-| `next build` | 4 Next.js uygulaması üretim derlemesi | Node heap limiti **1024MB**, **sıralı** derleme |
-| pm2 süreçleri | 8 servis port 3000-3007, açılışta otomatik start | `max_memory_restart` ile şişen süreç otomatik resetlenir |
-| nginx | 8 alt alan adı vhost'u | — |
-| Let's Encrypt SSL | 9 alan adına ücretsiz sertifika | DNS hazır değilse atlanır |
+| Veritabanı | Sadece `gnc_inc` + kullanıcı/şifre | RAM dostu |
+| Repo | `gnc-inc` klonlanır `/opt/gnc/` altına | — |
+| `.env` + `bun install` + `prisma db push` | Bağımlılıklar + şema | Sırayla (paralel değil) |
+| `next build` | Tek üretim derlemesi | Node heap limiti **1024MB** |
+| pm2 | Tek süreç: gnc-inc (:3000) | `max_memory_restart: 300M` — şişerse otomatik reset |
+| nginx | `gncinc.online` + `www` vhost'u | — |
+| Let's Encrypt SSL | 2 alan adına ücretsiz sertifika | DNS hazır değilse atlanır |
 | ufw + fail2ban | Güvenlik duvarı (22/80/443) + SSH koruması | — |
-| Yedekleme cron'u | Her gün 03:30 PostgreSQL + upload yedeği (14 gün) | — |
+| Yedekleme cron'u | Her gün 03:30 `gnc_inc` yedeği (14 gün) | — |
 
-⏱️ **Süre:** t3.micro'da toplam **20-45 dakika** sürer (derlemeler CPU paylaşımlı
-olduğu için yavaştır — normaldir, kesme). Kurulum canlı log akıtır ve
+⏱️ **Süre:** t3.micro'da toplam **10-20 dakika** (tek derleme — CPU paylaşımlı
+olduğu için yavaştır; normaldir, kesme). Kurulum canlı log akıtır ve
 `/var/log/gnc-kurulum.log` dosyasına da yazılır.
+
+<details>
+<summary>Alternatif: TÜM ekosistemi kurmak (önerilmez — 1GB RAM'de sıkışık)</summary>
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/kaancetin3141/gnc-inc/main/deploy/hazirlik.sh | sudo bash
+```
+8 servis (3000-3007) kurulur; 1GB RAM'de ~1.4-1.9GB yer gerektirir → swap'a
+ taşar, yoğun anlarda yavaşlar. Önce ana-site kur, sunucuyu büyütünce `tum` modu ile genişlet.
+</details>
 
 ---
 
@@ -131,7 +146,9 @@ df -h /
 ```
 
 Tarayıcıdan test et:
-- `https://www.gncinc.online` → ana kurumsal site
+- `https://www.gncinc.online` → ana kurumsal site **(ana-site modunda şu an yayında olan tek adres bu + kök alan adı)**
+
+Tüm ekosisteme geçtiğinde (`kurulum.sh tum`):
 - `https://crm.gncinc.online` → GNC ERP giriş ekranı
 - `https://randevu.gncinc.online` → randevu sistemi
 - `https://kaloriai.gncinc.online` → KaloriAI
@@ -141,34 +158,45 @@ Tarayıcıdan test et:
 
 ## Bölüm 4 — Bellek Gerçeği ve Performans
 
-### t3.micro'da beklenen kaynak kullanımı (kurulum sonrası)
+### ana-site modunda (t3.micro için ÖNERİLEN)
+
+| Bileşen | RAM (yaklaşık) |
+|---|---|
+| Ubuntu + sistem | ~180MB |
+| PostgreSQL (düşük bellek profili) | ~100MB |
+| nginx | ~10MB |
+| gnc-inc (:3000) | ~120-250MB |
+| **TOPLAM** | **~450-550MB → 1GB RAM içinde rahat** |
+
+Swap neredeyse hiç kullanılmaz; site hızlı çalışır. Ana site için bu makine yeter.
+
+### Tüm ekosistem modunda (tum)
 
 | Bileşen | RAM (yaklaşık) |
 |---|---|
 | Ubuntu + sistem | ~180MB |
 | PostgreSQL (düşük bellek profili) | ~130MB |
 | nginx | ~15MB |
-| gnc-inc (:3000) | ~150-300MB |
-| gnc-erp (:3001) | ~250-400MB |
-| kaloriai (:3003) | ~300-400MB |
-| fruitstorm (:3004) | ~250-350MB |
-| randevu + cubiq + 2 vitrin | ~120MB |
-| **TOPLAM** | **~1.4-1.9GB → fiziksel 1GB + 4GB swap** |
+| 8 servis (gnc-inc, gnc-erp, randevu, kaloriai, fruitstorm, cubiq + 2 vitrin) | ~1.1-1.5GB |
+| **TOPLAM** | **~1.4-1.9GB → 1GB RAM + 4GB swap** |
 
-**Sonuç:** Çalışır, ama swap'a taşan kısım diskten okunur → yoğun kullanımda
-sayfa geçişleri saniyeler sürebilir. pm2 `max_memory_restart` sayaçları şişmeyi
-kontrol altında tutar.
+**Sonuç:** Çalışır ama swap'a taşan kısım diskten okunur → yoğun kullanımda yavaşlar.
+Bu yüzden t3.micro'da **ana-site modu** önerilir.
 
-### Nasıl rahatlatılır?
-1. **En etkili:** Instance'ı **t3.small (2GB)** yap → EC2 → Instance →
-   Actions → *Instance settings → Change instance type* (durdurup açmak gerekir).
-2. **CPU kredisi:** t3'merde "burst" kredisi biterse CPU %10'a düşer. Derleme
-   sırasında yaşanabilir. AWS Console → Instance → *Actions → Instance settings →
-   Change credit specification → Unlimited* (küçük ek ücretle kredi sınırı kalkar).
-3. Kalıcı düşük trafik + bütçe: sadece ana 3-4 servisi çalıştır:
+### Büyütme yolu (tüm ekosisteme geçiş)
+1. EC2 → Instance → *Actions → Instance settings → Change instance type* →
+   **t3.small (2GB)** veya t3.medium (4GB) (durdurup açmak gerekir).
+2. Sunucuda tek komut:
    ```bash
-   pm2 stop kaloriai fruitstorm cubiq   # ihtiyaç olunca pm2 start <ad>
+   sudo bash /opt/gnc/gnc-inc/deploy/kurulum.sh tum
    ```
+   Eksik repoları klonlar, eksik DB'leri oluşturur, tüm pm2 süreçlerini ve
+   nginx alt alan adlarını + SSL'i ekler. Mevcut veriler kaybolmaz.
+
+### CPU kredisi notu
+t3 burst kredisi biterse CPU %10'a düşer (derleme sırasında görülebilir).
+AWS Console → Instance → *Actions → Instance settings → Change credit
+specification → Unlimited* ile küçük ek ücretle sınır kalkar.
 
 ---
 
@@ -256,13 +284,16 @@ t3.small'e geçersen: Free Tier'de instance farkı ~$0 (kredi aşımı ile),
 
 ```bash
 # 1. AWS: instance başlat (Ubuntu 24.04, t3.micro, 24GB EBS, SG: 22/80/443)
-# 2. AWS: Elastic IP al ve ilişkilendir → DNS A kayıtlarını yönlendir
+# 2. AWS: Elastic IP al ve ilişkilendir → DNS A kayıtlarını yönlendir (@ ve www şart)
 # 3. Kendi makinenden:
 ssh -i gnc-key.pem ubuntu@<ELASTIC_IP>
 # 4. Sunucuda:
 sudo apt update && sudo apt upgrade -y
-# 5. Tek komutla kur:
-curl -fsSL https://raw.githubusercontent.com/kaancetin3141/gnc-inc/main/deploy/hazirlik.sh | sudo bash
+# 5. Tek komutla ANA SİTE kurulumu (t3.micro önerilen mod):
+curl -fsSL https://raw.githubusercontent.com/kaancetin3141/gnc-inc/main/deploy/hazirlik.sh | sudo bash -s -- ana-site
 # 6. Kontrol et:
 sudo bash /opt/gnc/gnc-inc/deploy/servis.sh saglik
+
+# İleride sunucuyu büyütürsen tüm ekosistem:
+#   sudo bash /opt/gnc/gnc-inc/deploy/kurulum.sh tum
 ```

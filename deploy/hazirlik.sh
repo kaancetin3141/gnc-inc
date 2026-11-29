@@ -10,9 +10,12 @@
 #
 # Kullanım (taze Ubuntu 22.04/24.04 veya Debian 12 sunucusunda):
 #   curl -fsSL https://raw.githubusercontent.com/kaancetin3141/gnc-inc/main/deploy/hazirlik.sh | sudo bash
+#   curl -fsSL https://raw.githubusercontent.com/kaancetin3141/gnc-inc/main/deploy/hazirlik.sh | sudo bash -s -- ana-site
+#        ↑ AWS t3.micro gibi düşük RAM'li sunucular: SADECE ANA SİTE (gnc-inc)
 #
 # Veya manuel:
-#   sudo bash deploy/hazirlik.sh
+#   sudo bash deploy/hazirlik.sh              # tüm ekosistem (8 servis)
+#   sudo bash deploy/hazirlik.sh ana-site     # sadece ana site (gnc-inc)
 #
 # NOT: Domain (gncinc.online) DNS A kayıtları önceden sunucunun IP'sine
 #      yönlendirilmiş olmalı — aksi halde SSL adımı atlanır (sonradan
@@ -45,6 +48,6 @@ else
   git clone https://github.com/kaancetin3141/gnc-inc.git "$REPO_DIR"
 fi
 
-# Asıl kurulumu devreye al
-info "Asıl kurulum başlatılıyor (kurulum.sh)…"
-exec bash "$REPO_DIR/deploy/kurulum.sh"
+# Asıl kurulumu devreye al (argümanları iletir: "ana-site" vb.)
+info "Asıl kurulum başlatılıyor (kurulum.sh $*)…"
+exec bash "$REPO_DIR/deploy/kurulum.sh" "$@"
