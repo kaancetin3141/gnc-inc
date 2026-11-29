@@ -419,9 +419,9 @@ if [[ "$MODE" == "ana-site" ]]; then
   CERT_ARGS+=(-d "petguardian.$DOMAIN" -d "gridpop.$DOMAIN")
   STRIP_DOMAINS=("$DOMAIN" "www.$DOMAIN" "petguardian.$DOMAIN" "gridpop.$DOMAIN")
 else
-  HOSTS+=("crm.$DOMAIN" "randevu.$DOMAIN" "kaloriai.$DOMAIN" "fruitstorm.$DOMAIN" "cubiq.$DOMAIN" "petguardian.$DOMAIN" "gridpop.$DOMAIN")
-  CERT_ARGS+=(-d "crm.$DOMAIN" -d "randevu.$DOMAIN" -d "kaloriai.$DOMAIN" -d "fruitstorm.$DOMAIN" -d "cubiq.$DOMAIN" -d "petguardian.$DOMAIN" -d "gridpop.$DOMAIN")
-  STRIP_DOMAINS=("$DOMAIN" "www.$DOMAIN" "crm.$DOMAIN" "randevu.$DOMAIN" "kaloriai.$DOMAIN" "fruitstorm.$DOMAIN" "cubiq.$DOMAIN" "petguardian.$DOMAIN" "gridpop.$DOMAIN")
+  HOSTS+=("crm.$DOMAIN" "randevu.$DOMAIN" "kaloriai.$DOMAIN" "fruitstorm.$DOMAIN" "meyvepatlat.$DOMAIN" "cubiq.$DOMAIN" "petguardian.$DOMAIN" "gridpop.$DOMAIN")
+  CERT_ARGS+=(-d "crm.$DOMAIN" -d "randevu.$DOMAIN" -d "kaloriai.$DOMAIN" -d "fruitstorm.$DOMAIN" -d "meyvepatlat.$DOMAIN" -d "cubiq.$DOMAIN" -d "petguardian.$DOMAIN" -d "gridpop.$DOMAIN")
+  STRIP_DOMAINS=("$DOMAIN" "www.$DOMAIN" "crm.$DOMAIN" "randevu.$DOMAIN" "kaloriai.$DOMAIN" "fruitstorm.$DOMAIN" "meyvepatlat.$DOMAIN" "cubiq.$DOMAIN" "petguardian.$DOMAIN" "gridpop.$DOMAIN")
 fi
 
 # 000- öneki: aynı server_name'i iki dosa bildirirse nginx ALFABETİK olarak önce
