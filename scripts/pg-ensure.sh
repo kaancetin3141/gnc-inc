@@ -25,8 +25,22 @@ if [ ! -x "$PGBIN/pg_ctl" ]; then
   mkdir -p /home/z/pgdeb/debs /home/z/pgdeb/root
   cd /home/z/pgdeb/debs || exit 1
   if ! apt-get download postgresql-17 postgresql-client-17 libpq5 libllvm19 > /tmp/pg-ensure-download.log 2>&1; then
-    log "HATA: paket indirilemedi (ağ?)."
-    exit 1
+    # apt-get 404 verebilir (liste önbelleği bayat / sudo yok). Doğrudan pool:
+    log "apt-get download başarısız — Debian pool'dan doğrudan sürüm tespitiyle indiriliyor…"
+    rm -f /tmp/pg-ensure-download.log
+    SEC_POOL="http://deb.debian.org/debian-security/pool/updates/main/p/postgresql-17"
+    LLVM_POOL="http://deb.debian.org/debian/pool/main/l/llvm-toolchain-19"
+    fetch_latest() { # $1=paket adı, $2=pool URL
+      local f
+      f=$(curl -s -m 30 "$2/" | grep -oE "href=\"[^\"]*$1_[^\"]*amd64\.deb\"" | sed 's/href="//;s/"//' | sort -V | tail -1)
+      if [ -z "$f" ]; then log "HATA: $1 sürümü bulunamadı ($2)."; return 1; fi
+      if [ -f "$f" ]; then log "  $f zaten var."; return 0; fi
+      curl -sf -m 600 -O "$2/$f" && log "  $f indirildi." || { log "HATA: $f indirilemedi."; return 1; }
+    }
+    fetch_latest postgresql-17        "$SEC_POOL" || exit 1
+    fetch_latest postgresql-client-17 "$SEC_POOL" || exit 1
+    fetch_latest libpq5               "$SEC_POOL" || exit 1
+    ls libllvm19_*.deb >/dev/null 2>&1 || fetch_latest libllvm19 "$LLVM_POOL" || log "UYARI: libllvm19 alınamadı (JIT'siz devam)."
   fi
   for f in *.deb; do dpkg-deb -x "$f" /home/z/pgdeb/root; done
   log "Binary'ler kuruldu."

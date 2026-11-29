@@ -84,23 +84,29 @@ for entry in "${SERVICES[@]}"; do
   IFS='|' read -r name repo port mode <<< "$entry"
   dir="$PROJ/mini-services/$name"
 
-  # 4a) Klasör yoksa klonla (reset sonrası)
+  # 4a) Klasör yoksa klonla (reset sonrası) — önce token, olmazsa anonim (public repo)
   if [ ! -d "$dir" ]; then
+    cloned=0
     if [ -n "$TOKEN" ]; then
-      log "$name klonlanıyor (kaancetin3141/$repo)…"
+      log "$name klonlanıyor (kaancetin3141/$repo, token)…"
       if GIT_TERMINAL_PROMPT=0 git clone -q \
           "https://x-access-token:${TOKEN}@github.com/kaancetin3141/${repo}.git" "$dir" \
           2>>/tmp/boot-clone.log; then
         # Token'ı diskte bırakma — pull gerekirse yeniden yazılır
         git -C "$dir" remote set-url origin "https://github.com/kaancetin3141/${repo}.git"
-        log "$name klonlandı."
+        log "$name klonlandı."; cloned=1
+      else
+        log "UYARI: token ile klon başarısız — anonim deneniyor: $name"
+      fi
+    fi
+    if [ "$cloned" = "0" ]; then
+      if GIT_TERMINAL_PROMPT=0 git clone -q \
+          "https://github.com/kaancetin3141/${repo}.git" "$dir" 2>>/tmp/boot-clone.log; then
+        log "$name klonlandı (anonim — repo public)."; cloned=1
       else
         log "HATA: $name klonlanamadı — atlanıyor."
         continue
       fi
-    else
-      log "UYARI: token yok, $name klonlanamadı — atlanıyor."
-      continue
     fi
   fi
 
@@ -152,14 +158,22 @@ for entry in "${SERVICES[@]}"; do
     if [ "$3" = "prod" ]; then export NODE_ENV=production; else export NODE_ENV=development; fi
     bun install >> "/tmp/mini-service-$2.log" 2>&1
     if [ -f prisma/schema.prisma ] && [ -n "${5:-}" ]; then
+      # DİKKAT: Bu blok tek tırnaklı bash -c içinde — ASLA tek tırnak kullanma!
+      # Repo şeması sqlite kalmışsa postgresql olarak düzelt — ekosistem standardı:
+      # her sistem kendi PG veritabanını kullanır; reset sonrası taze klon sqlite gelir.
+      if grep -q "provider *= *\"sqlite\"" prisma/schema.prisma 2>/dev/null; then
+        echo "[$2] sema saglayicisi sqlite -> postgresql duzeltildi" >> "/tmp/mini-service-$2.log" 2>&1
+        sed -i "s|provider = \"sqlite\"|provider = \"postgresql\"|" prisma/schema.prisma
+      fi
       bunx prisma generate >> "/tmp/mini-service-$2.log" 2>&1
       bunx prisma db push --accept-data-loss >> "/tmp/mini-service-$2.log" 2>&1
     fi
     if [ "$3" = "prod" ]; then
       # KaloriAI: middleware.ts derlemeyi bozuyor — kaldır (repo içi dev script de aynısını yapar)
       [ "$2" = "kaloriai" ] && rm -f src/middleware.ts || true
-      # Derleme ölçütü: .next/standalone/server.js (BUILD_ID derleme bitmeden yazılabilir!)
-      if [ ! -f .next/standalone/server.js ]; then
+      # Derleme ölçütü: herhangi bir server.js (kök VEYA iç içe yol — workspace
+      # root çıkarımı .next/standalone/mini-services/<ad>/server.js üretebilir!)
+      if [ ! -f .next/standalone/server.js ] && [ -z "$(find .next/standalone -name server.js -type f 2>/dev/null | head -1)" ]; then
         echo "[$2] üretim derlemesi (birkaç dakika)…" >> "/tmp/mini-service-$2.log" 2>&1
         # Aynı anda tek derleme — 3 paralel next build 4GB RAMde OOM yapar.
         # ÖNEMLİ: Node runtime ile derle (node_modules/.bin/next → node shebang).
