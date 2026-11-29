@@ -335,6 +335,19 @@ install -m 755 "$DEPLOY_DIR/backup.sh" /usr/local/bin/gnc-backup
   echo "30 3 * * * /usr/local/bin/gnc-backup >> /var/log/gnc-backup.log 2>&1" ) | crontab -
 
 # ----------------------------------------------------------------------------
+# 8b) OTOMASYON — otomatik dağıtım + sürekli bekçi
+#     git push → 10 dk içinde sunucu kendini günceller (oto-guncelle)
+#     servis düşerse 5 dk içinde otomatik kurtarılır (bekci)
+# ----------------------------------------------------------------------------
+info "Otomasyon kuruluyor (oto-guncelle + bekci + günlükler)…"
+mkdir -p /var/log/gnc /var/lib/gnc/bekci
+install -m 755 "$DEPLOY_DIR/oto-guncelle.sh" /usr/local/bin/gnc-oto-guncelle
+install -m 755 "$DEPLOY_DIR/bekci.sh"        /usr/local/bin/gnc-bekci
+( crontab -l 2>/dev/null | grep -vE "gnc-oto-guncelle|gnc-bekci"; \
+  echo "*/10 * * * * /usr/local/bin/gnc-oto-guncelle >> /var/log/gnc/oto-guncelle.log 2>&1"; \
+  echo "*/5 * * * * /usr/local/bin/gnc-bekci >> /var/log/gnc/bekci.log 2>&1" ) | crontab -
+
+# ----------------------------------------------------------------------------
 # 9) Sağlık kontrolü
 # ----------------------------------------------------------------------------
 info "Port sağlık kontrolü…"
@@ -356,5 +369,9 @@ if [[ "$MODE" == "ana-site" ]]; then
 fi
 info "Tek komutla yönetim:  sudo bash $DEPLOY_DIR/servis.sh durum"
 info "Tek komutla güncelleme: sudo bash $DEPLOY_DIR/guncelle.sh"
+info "OTOMATİK DAĞITIM AÇIK: git push → en geç 10 dk içinde yayında"
+info "  izle: tail -f /var/log/gnc/oto-guncelle.log"
+info "OTOMATİK KURTARMA AÇIK: servis düşerse 5 dk içinde kendisi düzeltir"
+info "  izle: tail -f /var/log/gnc/bekci.log"
 info "Komut referansı: deploy/SUNUCU-KOMUTLARI.md"
 echo "\033[0;32m==============================================\033[0m"

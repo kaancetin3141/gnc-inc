@@ -7,14 +7,17 @@ Bu klasör, **GNC ekosisteminin tamamına ait sunucu kurulum dosyalarını** bar
 deploy/
 ├── hazirlik.sh                   # SIFIR sunucuda tek komutla hazır hale getirir (curl | sudo bash)
 ├── kurulum.sh                    # Tek komutla tam kurulum (PG17 + 8 servis + nginx + SSL) — mod: tum | ana-site
-├── AWS-T3-KURULUM.md             # 🆕 AWS EC2 t3.micro (1GB RAM) adım adım kurulum rehberi
+├── AWS-T3-KURULUM.md             # AWS EC2 t3.micro (1GB RAM) adım adım kurulum rehberi
+├── YAYINLA.md                    # Yayınlama rehberi — git push yeter, gerisi otomatik
+├── oto-guncelle.sh               # OTOMATİK DAĞITIM: git push → 10 dk içinde canlıya (cron */10)
+├── bekci.sh                      # OTOMATİK KURTARMA: sağlık izleme + restart + PG/disk/RAM (cron */5)
 ├── guncelle.sh                   # Tek komutla tüm ekosistemi güncelle (git pull + build + restart)
 ├── servis.sh                     # Tek komutla servis yönetimi (durum | baslat | durdur | saglik | loglar)
 ├── backup.sh                     # Günlük PostgreSQL + upload yedeklemesi (14 gün rotasyon)
 ├── SUNUCU-KOMUTLARI.md           # Port haritası + operasyon referansı
 ├── nginx/
 │   ├── gncinc.online.conf        # 8 alt alan adı + wildcard randevu vhost'ları (tum modu)
-│   └── ana-site.conf             # 🆕 sadece www + kök (ana-site modu — düşük RAM'li sunucular)
+│   └── ana-site.conf             # sadece www + kök (ana-site modu — düşük RAM'li sunucular)
 ├── systemd/
 │   └── gnc-*.service             # pm2 yerine systemd tercih edenler için 8 unit
 └── env/
@@ -52,6 +55,21 @@ sudo bash deploy/servis.sh durum      # 8 servisin renkli durum tablosu
 sudo bash deploy/servis.sh saglik     # HTTP sağlık testi + yanıt süreleri
 sudo bash deploy/guncelle.sh          # kod değişikliklerini canlıya al
 ```
+
+## Tam Otomasyon (kurulumla birlikte gelir)
+
+Kurulum biter bitmez şu otomasyonlar çalışır — **yayınlamak için sunucuda
+hiçbir şey yapmanız gerekmez, sadece `git push origin main`:**
+
+| Otomasyon | Sıklık | Ne yapar |
+|---|---|---|
+| `gnc-oto-guncelle` | 10 dk | git push'ları çeker, sırayla derler, güvenli şekilde yayına alır (derleme patlarsa eski sürümde kalır) |
+| `gnc-bekci` | 5 dk | Düşen servisi kurtarır, PostgreSQL'i izler, disk/RAM kontrol eder |
+| `gnc-backup` | Gün 03:30 | Veritabanı yedekleri (14 gün) |
+| certbot | Otomatik | SSL yenileme |
+| pm2 | Her boot | Sunucu açılınca servisler kendiliğinden ayağa kalkar |
+
+Ayrıntılar: [`YAYINLA.md`](./YAYINLA.md)
 
 ## Port Haritası (özet)
 

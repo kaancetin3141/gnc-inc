@@ -66,6 +66,29 @@ sudo bash deploy/guncelle.sh              # tüm ekosistem: git pull + build + r
 sudo bash deploy/guncelle.sh gnc-erp      # tek servisi güncelle
 ```
 
+## Sürekli Otomasyon (kurulumla birlikte gelir)
+
+**Yayınlamak için sunucuda hiçbir şey yapmayın** — bilgisayarınızda
+`git push origin main` yazın; sunucu en geç 10 dakika içinde yeni sürümü
+derleyip yayına alır. Ayrıntılar: [`YAYINLA.md`](./YAYINLA.md)
+
+| Komut | Cron | Ne yapar | Günlük |
+|---|---|---|---|
+| `sudo /usr/local/bin/gnc-oto-guncelle` | */10 dk | git push'ları çeker, sırayla derler, güvenli yayına alır (derleme patlarsa ESKİ sürümde kalır — otomatik rollback) | `/var/log/gnc/oto-guncelle.log` |
+| `sudo /usr/local/bin/gnc-bekci` | */5 dk | Düşen servisi kurtarır, PostgreSQL'i izler, disk/RAM kontrol eder (dağıtım sırasında karışmaz) | `/var/log/gnc/bekci.log` |
+| `/usr/local/bin/gnc-backup` | Gün 03:30 | Veritabanı yedekleri (14 gün) | `/var/log/gnc-backup.log` |
+
+```bash
+# Otomasyon günlüklerini izleme
+tail -f /var/log/gnc/oto-guncelle.log    # otomatik dağıtım
+tail -f /var/log/gnc/bekci.log           # otomatik kurtarma
+sudo crontab -l                          # kayıtlı cron'ları gör
+
+# Otomasyonu beklemeden hemen çalıştırma
+sudo /usr/local/bin/gnc-oto-guncelle     # push'tan sonra hemen yayına al
+sudo /usr/local/bin/gnc-bekci            # sağlığı hemen kontrol et
+```
+
 ## Günlük Operasyon
 
 ```bash
