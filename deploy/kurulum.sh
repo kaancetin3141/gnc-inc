@@ -137,9 +137,20 @@ if [[ "$MODE" == "ana-site" ]]; then
   info "ANA-SİTE modu: yalnızca gnc-inc (port 3000) kurulacak"
 fi
 declare -A PASS
+# DB adı → depo dizini (gnc_inc DB'si /opt/gnc/gnc-inc altında yaşar, diğerleri aynı adda)
+declare -A REPO_OF=([gnc_inc]=gnc-inc [gnc_erp]=gnc-erp [kaloriai]=kaloriai [fruitstorm]=fruitstorm [cubiq]=cubiq)
 for pair in "${DBs[@]}"; do
   db="${pair%%:*}"; user="${pair##*:}"
-  pass="$(openssl rand -hex 12 2>/dev/null || head -c12 /dev/urandom | xxd -p)"
+  # PAROLA İDEMPOTANTLIĞI: kurulum yeniden çalıştığında var olan .env'deki parolayı
+  # koru — aksi halde ALTER ROLE yeni parola atar, .env eski parolayı tutar →
+  # kimlik doğrulama kırılır. (İlk kurulumda .env yok → parola üretilir.)
+  pass=""
+  envf="$BASE_DIR/${REPO_OF[$db]}/.env"
+  if [[ -f "$envf" ]]; then
+    pass=$(grep -oP '^DATABASE_URL="?postgresql://[^:]+:\K[^@]+' "$envf" 2>/dev/null || true)
+    [[ -n "$pass" ]] && info "$db: mevcut .env parolası korunuyor"
+  fi
+  [[ -z "$pass" ]] && pass="$(openssl rand -hex 12 2>/dev/null || head -c12 /dev/urandom | xxd -p)"
   PASS[$db]="$pass"
   sudo -u postgres psql -tAc "SELECT 1 FROM pg_roles WHERE rolname='$user'" | grep -q 1 \
     || sudo -u postgres psql -c "CREATE ROLE $user LOGIN PASSWORD '$pass';"
@@ -230,12 +241,21 @@ info "Üretim derlemeleri (output: standalone; Node heap limiti ${BUILD_MEM}MB �
 for app in "${APPS_NEXT[@]}"; do
   # KaloriAI: middleware.ts derlemeyi bozuyor — kaldır (repo içi dev script de aynısını yapar)
   [[ "$app" == "kaloriai" ]] && rm -f "$BASE_DIR/$app/src/middleware.ts" || true
+  # NEXT_PUBLIC_* değerleri DERLEME anında pakete gömülür (çalışma zamanı env'i yetmez):
+  # üretim derlemesinde servis bağlantıları prod alan adlarına çözümlenir
+  # (serviceUrl → https://crm.gncinc.online vb. — sandbox ?XTransformPort= değil).
   ( cd "$BASE_DIR/$app" && NODE_OPTIONS=--max-old-space-size=$BUILD_MEM NEXT_TELEMETRY_DISABLED=1 \
-     node_modules/.bin/next build )  # node runtime — `bunx` React SSR prerender'ı kırıyor
+     NEXT_PUBLIC_SERVICES_MODE=production node_modules/.bin/next build )  # node runtime — `bunx` React SSR prerender'ı kırıyor
   # standalone ağacına statik varlıkları taşı
   if [[ -d "$BASE_DIR/$app/.next/standalone" ]]; then
     cp -r "$BASE_DIR/$app/.next/static" "$BASE_DIR/$app/.next/standalone/.next/"
     if [[ -d "$BASE_DIR/$app/public" ]]; then cp -r "$BASE_DIR/$app/public" "$BASE_DIR/$app/.next/standalone/"; fi
+    # Prisma sorgu motoru (.node) izleme ağacına düşmezse diye emniyet kopyası
+    for pkg in .prisma @prisma; do
+      if [[ -d "$BASE_DIR/$app/node_modules/$pkg" && ! -d "$BASE_DIR/$app/.next/standalone/node_modules/$pkg" ]]; then
+        cp -r "$BASE_DIR/$app/node_modules/$pkg" "$BASE_DIR/$app/.next/standalone/node_modules/$pkg"
+      fi
+    done
   fi
 done
 
@@ -248,21 +268,108 @@ if [[ "$MODE" != "ana-site" ]]; then
 fi
 
 # ----------------------------------------------------------------------------
+# 6a) PORT DEVRALMA — bu kuruluma ait portları işgal eden YABANCI süreçleri
+#     durdurur (örn. sunucuda önceden çalışan eski kişisel site / başka uygulama).
+#     GNC'ye ait pm2 süreçleri hariç — onlar bu kurulumda taze tanımlarla
+#     yeniden başlatılır. Mevcut ALT ALAN ADI kurulumlarına (crm., randevu.,
+#     kaloriai., fruitstorm., cubiq.) asla dokunulmaz: ana-site modu yalnızca
+#     3000/3006/3007'yi, tam mod ise GNC portlarının tamamını devralır.
+# ----------------------------------------------------------------------------
+if [[ "$MODE" == "ana-site" ]]; then
+  OWN_SERVICES="gnc-inc petguardian gridpop"
+  MODE_PORTS=(3000 3006 3007)
+else
+  OWN_SERVICES="gnc-inc gnc-erp randevu kaloriai fruitstorm cubiq petguardian gridpop"
+  MODE_PORTS=(3000 3001 3002 3003 3004 3005 3006 3007)
+fi
+
+# Root pm2'sindeki süreçler: pid → name (yabancı pm2 süreci doğru şekilde silinmeli,
+# yoksa pm2 ölü süreci anında geri getirir ve port yine işgalde kalır.)
+declare -A PM2_NAME_OF=()
+if command -v pm2 >/dev/null 2>&1; then
+  while IFS=$'\t' read -r nm pid; do
+    [[ "$pid" =~ ^[0-9]+$ && "$pid" != "0" ]] && PM2_NAME_OF[$pid]="$nm"
+  done < <(pm2 jlist 2>/dev/null | node -e '
+    let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{
+      try{JSON.parse(s).forEach(p=>console.log(p.name+"\t"+(p.pid||0)))}catch{}});' 2>/dev/null || true)
+fi
+
+for port in "${MODE_PORTS[@]}"; do
+  pids=$(ss -ltnpH 2>/dev/null | awk -v p=":$port" '$4 ~ p"$"' \
+        | grep -oP 'pid=\K[0-9]+' | sort -u || true)
+  [[ -z "$pids" ]] && continue
+  for pid in $pids; do
+    [[ "$pid" -le 1 ]] && continue
+    nm="${PM2_NAME_OF[$pid]:-}"
+    if [[ -n "$nm" ]]; then
+      if printf '%s ' $OWN_SERVICES | grep -qw "$nm"; then
+        info ":$port → GNC servisi '$nm' taze tanımla yeniden başlayacak"
+      else
+        warn ":$port → yabancı pm2 süreci '$nm' siliniyor (eski kurulum kalıntısı)"
+        pm2 delete "$nm" >/dev/null 2>&1 || true
+      fi
+      continue
+    fi
+    unit=$(ps -o unit= -p "$pid" 2>/dev/null | tr -d ' ')
+    case "$unit" in
+      ""|system.slice|init.scope|user.slice|nginx*|postgresql*|ssh*|pm2-root.service)
+        warn ":$port → sistem süreci dinliyor (pid $pid, $unit) — DOKUNULMADI, elle bakın" ;;
+      pm2-*.service)
+        # Başka kullanıcının pm2'si (örn. ubuntu@ ile kurulmuş eski site) — süreç
+        # öldürülürse pm2 anında geri getirir; önce doğru kullanıcıda SİL.
+        usr=$(systemctl show -p User --value "$unit" 2>/dev/null || true)
+        [[ -z "$usr" || "$usr" == "root" ]] && usr="ubuntu"
+        fnm=$(sudo -u "$usr" bash -lc "pm2 jlist" 2>/dev/null | GNC_PID="$pid" node -e '
+          let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{
+            try{JSON.parse(s).forEach(p=>{if(String(p.pid)===process.env.GNC_PID)console.log(p.name)})}catch{}});' 2>/dev/null || true)
+        if [[ -n "$fnm" ]]; then
+          warn ":$port → '$usr' kullanıcısının pm2 süreci '$fnm' siliniyor"
+          sudo -u "$usr" bash -lc "pm2 delete $fnm" >/dev/null 2>&1 || true
+          sudo -u "$usr" bash -lc "pm2 save" >/dev/null 2>&1 || true
+        else
+          warn ":$port → '$usr' pm2'sindeki süreç (pid $pid) durduruluyor"
+          kill -TERM "$pid" 2>/dev/null || true; sleep 2; kill -KILL "$pid" 2>/dev/null || true
+        fi ;;
+      *.service)
+        warn ":$port → eski systemd servisi '$unit' durduruluyor"
+        systemctl stop "$unit" 2>/dev/null || true
+        systemctl disable "$unit" 2>/dev/null || true ;;
+      *)
+        warn ":$port → yabancı süreç (pid $pid, $unit) durduruluyor"
+        kill -TERM "$pid" 2>/dev/null || true; sleep 2; kill -KILL "$pid" 2>/dev/null || true ;;
+    esac
+  done
+done
+pm2 save >/dev/null 2>&1 || true
+
+# ----------------------------------------------------------------------------
 # 6) pm2 ile servisler — TÜM Next uygulamaları output:standalone olduğu için
 #    .next/standalone/server.js + PORT env ile çalışır (next start KULLANILMAZ).
 #    petguardian/gridpop: Flutter repoları sunucu çalıştırmaz; gnc-inc içindeki
 #    mini-landing vitrinleri 3006/3007'yi servisler.
 # ----------------------------------------------------------------------------
 info "pm2 süreçleri tanımlanıyor (mod: $MODE)…"
+# Kesin yorumlayıcı yolları — pm2 yoksa PATH araması sunucuda farklı olabilir.
+NODE_BIN="$(command -v node || echo /usr/bin/node)"
+BUN_BIN="$(command -v bun || echo /root/.bun/bin/bun)"
+# Kendi servis adlarımızdaki eski/errored kayıtları temizle — çakışmasız taze başlangıç
+for svc in $OWN_SERVICES; do pm2 delete "$svc" >/dev/null 2>&1 || true; done
 if [[ "$MODE" == "ana-site" ]]; then
 cat > "$BASE_DIR/ecosystem.config.cjs" <<EOF
-// GNC — ANA-SİTE modu: yalnızca gnc-inc (port 3000) — düşük RAM'li sunucular
-// (AWS t3.micro vb.). Tüm ekosisteme geçiş: sudo bash deploy/kurulum.sh tum
-// max_memory_restart: süreç şişerse pm2 otomatik yeniden başlatır.
+// GNC — ANA-SİTE modu: gnc-inc (3000) + mobil ürün vitrinleri (3006/3007) — düşük RAM'li
+// sunucular (AWS t3.micro vb.). Mevcut alt alan adı uygulamaları (crm., randevu.,
+// kaloriai., fruitstorm., cubiq.) bu kurulumdan etkilenmez, oldukları gibi çalışır.
+// Tüm ekosisteme geçiş: sudo bash deploy/kurulum.sh tum
+// interpreter:"none" — betikleri node/bun İKİLİSİ olarak çalıştır (pm2'nin node
+// yorumlayıcısına düşmesin). max_memory_restart: süreç şişerse pm2 kendini yeniden başlatır.
 module.exports = {
   apps: [
-    { name: "gnc-inc", cwd: "$BASE_DIR/gnc-inc", script: "bun", args: ".next/standalone/server.js", max_memory_restart: "300M",
+    { name: "gnc-inc", cwd: "$BASE_DIR/gnc-inc", script: "$NODE_BIN", args: ".next/standalone/server.js", interpreter: "none", max_memory_restart: "300M",
       env: { NODE_ENV: "production", PORT: "3000", HOSTNAME: "127.0.0.1", DATABASE_URL: "$(PGURL gnc_inc_user "${PASS[gnc_inc]}" gnc_inc)", NEXT_PUBLIC_SERVICES_MODE: "production" } },
+    { name: "petguardian", cwd: "$BASE_DIR/gnc-inc", script: "$BUN_BIN", args: "mini-landing/petguardian.ts", interpreter: "none", max_memory_restart: "150M",
+      env: { NODE_ENV: "production" } },
+    { name: "gridpop", cwd: "$BASE_DIR/gnc-inc", script: "$BUN_BIN", args: "mini-landing/gridpop.ts", interpreter: "none", max_memory_restart: "150M",
+      env: { NODE_ENV: "production" } },
   ],
 };
 EOF
@@ -270,25 +377,26 @@ else
 cat > "$BASE_DIR/ecosystem.config.cjs" <<EOF
 // GNC ekosistemi — pm2 süreç tanımları (port 3000-3007)
 // Bu dosya kurulum.sh tarafından parolalarla birlikte üretilir (0600 önerilir).
+// interpreter:"none" — betikleri node/bun İKİLİSİ olarak çalıştır.
 // max_memory_restart: süreç şişerse pm2 otomatik yeniden başlatır — düşük RAM'li
 // sunucularda (t3.micro) çekirdek OOM katilinden önce davranmış oluruz.
 module.exports = {
   apps: [
-    { name: "gnc-inc",     cwd: "$BASE_DIR/gnc-inc",     script: "bun", args: ".next/standalone/server.js", max_memory_restart: "300M",
+    { name: "gnc-inc",     cwd: "$BASE_DIR/gnc-inc",     script: "$NODE_BIN", args: ".next/standalone/server.js", interpreter: "none", max_memory_restart: "300M",
       env: { NODE_ENV: "production", PORT: "3000", HOSTNAME: "127.0.0.1", DATABASE_URL: "$(PGURL gnc_inc_user "${PASS[gnc_inc]}" gnc_inc)", NEXT_PUBLIC_SERVICES_MODE: "production" } },
-    { name: "gnc-erp",     cwd: "$BASE_DIR/gnc-erp",     script: "bun", args: ".next/standalone/server.js", max_memory_restart: "400M",
+    { name: "gnc-erp",     cwd: "$BASE_DIR/gnc-erp",     script: "$NODE_BIN", args: ".next/standalone/server.js", interpreter: "none", max_memory_restart: "400M",
       env: { NODE_ENV: "production", PORT: "3001", HOSTNAME: "127.0.0.1", TZ: "Europe/Istanbul", DATABASE_URL: "$(PGURL gnc_erp_user "${PASS[gnc_erp]}" gnc_erp)" } },
-    { name: "randevu",     cwd: "$BASE_DIR/randevu",     script: "bun", args: "index.ts", max_memory_restart: "150M",
+    { name: "randevu",     cwd: "$BASE_DIR/randevu",     script: "$BUN_BIN", args: "index.ts", interpreter: "none", max_memory_restart: "150M",
       env: { NODE_ENV: "production", CRM_BASE_URL: "http://127.0.0.1:3001", BASE_DOMAIN: "$DOMAIN" } },
-    { name: "kaloriai",    cwd: "$BASE_DIR/kaloriai",    script: "bun", args: ".next/standalone/server.js", max_memory_restart: "400M",
+    { name: "kaloriai",    cwd: "$BASE_DIR/kaloriai",    script: "$NODE_BIN", args: ".next/standalone/server.js", interpreter: "none", max_memory_restart: "400M",
       env: { NODE_ENV: "production", PORT: "3003", HOSTNAME: "127.0.0.1", DATABASE_URL: "$(PGURL kaloriai_user "${PASS[kaloriai]}" kaloriai)" } },
-    { name: "fruitstorm",  cwd: "$BASE_DIR/fruitstorm",  script: "bun", args: ".next/standalone/server.js", max_memory_restart: "350M",
+    { name: "fruitstorm",  cwd: "$BASE_DIR/fruitstorm",  script: "$NODE_BIN", args: ".next/standalone/server.js", interpreter: "none", max_memory_restart: "350M",
       env: { NODE_ENV: "production", PORT: "3004", HOSTNAME: "127.0.0.1", DATABASE_URL: "$(PGURL fruitstorm_user "${PASS[fruitstorm]}" fruitstorm)" } },
-    { name: "cubiq",       cwd: "$BASE_DIR/cubiq",       script: "bun", args: "server.ts", max_memory_restart: "150M",
+    { name: "cubiq",       cwd: "$BASE_DIR/cubiq",       script: "$BUN_BIN", args: "server.ts", interpreter: "none", max_memory_restart: "150M",
       env: { NODE_ENV: "production" } },
-    { name: "petguardian", cwd: "$BASE_DIR/gnc-inc",     script: "bun", args: "mini-landing/petguardian.ts", max_memory_restart: "150M",
+    { name: "petguardian", cwd: "$BASE_DIR/gnc-inc",     script: "$BUN_BIN", args: "mini-landing/petguardian.ts", interpreter: "none", max_memory_restart: "150M",
       env: { NODE_ENV: "production" } },
-    { name: "gridpop",     cwd: "$BASE_DIR/gnc-inc",     script: "bun", args: "mini-landing/gridpop.ts", max_memory_restart: "150M",
+    { name: "gridpop",     cwd: "$BASE_DIR/gnc-inc",     script: "$BUN_BIN", args: "mini-landing/gridpop.ts", interpreter: "none", max_memory_restart: "150M",
       env: { NODE_ENV: "production" } },
   ],
 };
@@ -305,15 +413,82 @@ info "nginx yapılandırması…"
 HOSTS=("$DOMAIN" "www.$DOMAIN")
 CERT_ARGS=(-d "$DOMAIN" -d "www.$DOMAIN")
 if [[ "$MODE" == "ana-site" ]]; then
-  cp "$DEPLOY_DIR/nginx/ana-site.conf" /etc/nginx/sites-available/gncinc.online.conf
+  # Ana site + mobil ürün vitrinleri. Mevcut ALT ALAN ADI kurulumlarına dokunulmaz:
+  # crm./randevu./kaloriai./fruitstorm./cubiq. blokları kendi conf'larıyla çalışmaya devam eder.
+  HOSTS+=("petguardian.$DOMAIN" "gridpop.$DOMAIN")
+  CERT_ARGS+=(-d "petguardian.$DOMAIN" -d "gridpop.$DOMAIN")
+  STRIP_DOMAINS=("$DOMAIN" "www.$DOMAIN" "petguardian.$DOMAIN" "gridpop.$DOMAIN")
 else
-  cp "$DEPLOY_DIR/nginx/gncinc.online.conf" /etc/nginx/sites-available/gncinc.online.conf
   HOSTS+=("crm.$DOMAIN" "randevu.$DOMAIN" "kaloriai.$DOMAIN" "fruitstorm.$DOMAIN" "cubiq.$DOMAIN" "petguardian.$DOMAIN" "gridpop.$DOMAIN")
   CERT_ARGS+=(-d "crm.$DOMAIN" -d "randevu.$DOMAIN" -d "kaloriai.$DOMAIN" -d "fruitstorm.$DOMAIN" -d "cubiq.$DOMAIN" -d "petguardian.$DOMAIN" -d "gridpop.$DOMAIN")
+  STRIP_DOMAINS=("$DOMAIN" "www.$DOMAIN" "crm.$DOMAIN" "randevu.$DOMAIN" "kaloriai.$DOMAIN" "fruitstorm.$DOMAIN" "cubiq.$DOMAIN" "petguardian.$DOMAIN" "gridpop.$DOMAIN")
 fi
-ln -sf /etc/nginx/sites-available/gncinc.online.conf /etc/nginx/sites-enabled/
+
+# 000- öneki: aynı server_name'i iki dosa bildirirse nginx ALFABETİK olarak önce
+# yükleneni seçer — bu dosya her zaman kazanır (eski kurulum kalıntılarına karşı).
+rm -f /etc/nginx/sites-enabled/gncinc.online.conf /etc/nginx/sites-enabled/000-gncinc.online.conf
+if [[ "$MODE" == "ana-site" ]]; then
+  cp "$DEPLOY_DIR/nginx/ana-site.conf" /etc/nginx/sites-available/000-gncinc.online.conf
+else
+  cp "$DEPLOY_DIR/nginx/gncinc.online.conf" /etc/nginx/sites-available/000-gncinc.online.conf
+fi
+ln -sf /etc/nginx/sites-available/000-gncinc.online.conf /etc/nginx/sites-enabled/
 rm -f /etc/nginx/sites-enabled/default
-nginx -t && systemctl reload nginx
+
+# Başka conf dosyalarındaki (eski kişisel site vb.) BİZİM alan adlarımızın server
+# bloklarını cerrahi temizlik: yalnızca o bloklar çıkar, dosyanın diğer blokları
+# (kullanıcının crm./randevu./... kurulumları) aynen kalır. Yedek: *.gnc-yedek
+STRIP_FILES=()
+for f in /etc/nginx/sites-enabled/* /etc/nginx/conf.d/*.conf; do
+  [[ -f "$f" ]] || continue
+  [[ "$(basename "$f")" == "000-gncinc.online.conf" ]] && continue
+  target=$(readlink -f "$f")
+  hit=0
+  for d in "${STRIP_DOMAINS[@]}"; do
+    grep -qE "server_name[^;]*[[:space:]]${d//./\\.}([ ;]|$)" "$target" 2>/dev/null && { hit=1; break; }
+  done
+  [[ $hit -eq 0 ]] && continue
+  cp -a "$target" "$target.gnc-yedek"
+  if awk -v doms="${STRIP_DOMAINS[*]}" '
+    BEGIN { inblk=0; depth=0; drop=0; buf="" }
+    {
+      l=$0
+      no=gsub(/\{/,"{",l); nc=gsub(/\}/,"}",l)
+      if (inblk) {
+        buf=buf l "\n"
+        if ($0 ~ /^[[:space:]]*server_name[[:space:]]/) {
+          n=split(doms,D," ")
+          for (i=2;i<=NF;i++) { t=$i; gsub(/[;,]/,"",t); sub(/\*$/,"",t); for (j=1;j<=n;j++) if (t==D[j]||t=="*."D[j]) drop=1 }
+        }
+        depth+=no-nc
+        if (depth<=0) { inblk=0; depth=0; if (!drop) printf "%s", buf; buf="" }
+      } else {
+        if (l ~ /^[[:space:]]*server[[:space:]]*\{/) { inblk=1; depth=1; drop=0; buf=l "\n" }
+        else print $0
+      }
+    }' "$target" > "$target.tmp"; then
+    mv "$target.tmp" "$target"
+    STRIP_FILES+=("$target")
+    warn "nginx: '$(basename "$target")' içindeki eski ${DOMAIN} blokları temizlendi (yedek: $(basename "$target").gnc-yedek)"
+  else
+    rm -f "$target.tmp"
+  fi
+done
+
+if nginx -t 2>/dev/null; then
+  systemctl reload nginx
+else
+  for f in "${STRIP_FILES[@]:-}"; do
+    [[ -n "$f" && -f "$f.gnc-yedek" ]] && cp -a "$f.gnc-yedek" "$f"
+  done
+  if nginx -t 2>/dev/null; then
+    systemctl reload nginx
+    warn "nginx temizlik sonrası hata verdi — eski conf'lar geri yüklendi, elle inceleyin"
+  else
+    err "nginx yapılandırması HATALI — elle inceleyin: nginx -t"
+    exit 1
+  fi
+fi
 
 info "Let's Encrypt sertifikaları…"
 apt-get install -y certbot python3-certbot-nginx
@@ -353,7 +528,8 @@ install -m 755 "$DEPLOY_DIR/bekci.sh"        /usr/local/bin/gnc-bekci
 info "Port sağlık kontrolü…"
 sleep 5
 PORTS=(3000 3001 3002 3003 3004 3005 3006 3007)
-[[ "$MODE" == "ana-site" ]] && PORTS=(3000)
+# ana-site modu: yalnızca GNC'nin devraldığı portlar kontrol edilir (3001-3005 mevcut kullanıcı kurulumudur, dokunulmaz)
+[[ "$MODE" == "ana-site" ]] && PORTS=(3000 3006 3007)
 for port in "${PORTS[@]}"; do
   code=$(curl -s -o /dev/null -w "%{http_code}" -m 5 "http://127.0.0.1:$port/" || echo 000)
   if [[ "$code" =~ ^[23] ]]; then info ":$port → HTTP $code ✓";
@@ -364,8 +540,9 @@ echo
 echo "\033[0;32m==============================================\033[0m"
 info "KURULUM TAMAMLANDI (mod: $MODE) — https://www.$DOMAIN"
 if [[ "$MODE" == "ana-site" ]]; then
-  info "Şu an yalnızca ANA SİTE (gnc-inc) yayında — bellek dostu mod (~450MB RAM)"
-  info "Tüm ekosisteme geçiş: sudo bash $DEPLOY_DIR/kurulum.sh tum"
+  info "Şu an yayında: ANA SİTE (gnc-inc) + mobil ürün vitrinleri (petguardian/gridpop)"
+  info "Mevcut alt alan adı uygulamalarınız (crm./randevu./kaloriai./fruitstorm./cubiq.) aynen çalışır"
+  info "Tüm ekosisteme GNC'den geçiş: sudo bash $DEPLOY_DIR/kurulum.sh tum"
 fi
 info "Tek komutla yönetim:  sudo bash $DEPLOY_DIR/servis.sh durum"
 info "Tek komutla güncelleme: sudo bash $DEPLOY_DIR/guncelle.sh"

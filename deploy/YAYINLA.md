@@ -22,6 +22,32 @@ Ayrıntılı adımlar (Security Group, Elastic IP, DNS): [`AWS-T3-KURULUM.md`](A
 
 ---
 
+## Sunucumda ZATEN eski site/uygulamalar çalışıyor (mevcut sunucuya kurulum)
+
+Sunucunuzda önceden kurulmuş bir site veya uygulamalar varsa **ana-site modu**
+kullanın — mevcut alt alan adı uygulamalarınıza DOKUNMAZ:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/kaancetin3141/gnc-inc/main/deploy/hazirlik.sh | sudo bash -s -- ana-site
+```
+
+Ne olur, ne olmaz:
+
+| | Durum |
+|---|---|
+| **gncinc.online (ana sayfa)** | Eski site durdurulur, YENİ kurumsal portföy sitesi devreye girer (port 3000 devralınır) |
+| **petguardian. / gridpop.** | Yeni mobil ürün vitrinleri canlanır (:3006 / :3007) |
+| **crm. / randevu. / kaloriai. / fruitstorm. / cubiq.** | **Hiçbir şey değişmez** — kendi kurulumunuz aynen çalışır |
+| nginx | Eski conf'unuzdaki kök alan adı blokları otomatik temizlenir (yedek: `*.gnc-yedek`), alt alan adı blokları korunur |
+
+- Kurulum yeniden çalıştırılabilir (idempotent): veritabanı parolaları `.env`'den
+  okunur, sıfırlanmaz.
+- Eski süreç ister root pm2'de, isterseniz `ubuntu` kullanıcısının pm2'sinde,
+  ister systemd'de olsun — doğru şekilde durdurulup silinir (log'a yazılır).
+- Sonradan tüm ekosistemi GNC'den yönetmek isterseniz: `sudo bash /opt/gnc/gnc-inc/deploy/kurulum.sh tum`
+
+---
+
 ## Yayın akışı
 
 ```

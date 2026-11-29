@@ -89,11 +89,18 @@ for r in "${BUILD_REPOS[@]}"; do
   TOTAL_MB=$(awk '/MemTotal/ {printf "%d", $2/1024}' /proc/meminfo)
   BUILD_MEM=2048; [[ $TOTAL_MB -le 2048 ]] && BUILD_MEM=1024
   info "$r: next build…"
+  # NEXT_PUBLIC_* DERLEME anında gömülür → üretimde servis linkleri prod alan adlarına çözülür
   ( cd "$d" && NODE_OPTIONS=--max-old-space-size=$BUILD_MEM NEXT_TELEMETRY_DISABLED=1 \
-     node_modules/.bin/next build )  # node runtime — `bunx` React SSR prerender'ı kırıyor
+     NEXT_PUBLIC_SERVICES_MODE=production node_modules/.bin/next build )  # node runtime — `bunx` React SSR prerender'ı kırıyor
   if [[ -d "$d/.next/standalone" ]]; then
     cp -r "$d/.next/static" "$d/.next/standalone/.next/"
     if [[ -d "$d/public" ]]; then cp -r "$d/public" "$d/.next/standalone/"; fi
+    # Prisma sorgu motoru (.node) izleme ağacına düşmezse diye emniyet kopyası
+    for pkg in .prisma @prisma; do
+      if [[ -d "$d/node_modules/$pkg" && ! -d "$d/.next/standalone/node_modules/$pkg" ]]; then
+        cp -r "$d/node_modules/$pkg" "$d/.next/standalone/node_modules/$pkg"
+      fi
+    done
   fi
 done
 
@@ -103,8 +110,19 @@ done
 if command -v pm2 >/dev/null && [[ -n "$ONLY" ]]; then
   info "pm2: $ONLY yeniden başlatılıyor…"
   pm2 restart "$ONLY" --update-env
+elif command -v pm2 >/dev/null && [[ -f /opt/gnc/ecosystem.config.cjs ]]; then
+  # SADECE GNC servisleri yeniden başlar — sunucudaki diğer/yabancı pm2
+  # süreçlerine (kullanıcının eski kişisel kurulumları vb.) DOKUNULMAZ.
+  info "pm2: yalnızca GNC ekosistem servisleri yeniden başlatılıyor…"
+  while read -r svc; do
+    [[ -z "$svc" ]] && continue
+    pm2 restart "$svc" --update-env >/dev/null 2>&1 \
+      || warn "$svc pm2'de değil — atlandı (kurulu değil olabilir)"
+  done < <(node -e '
+    try{const c=require("/opt/gnc/ecosystem.config.cjs");
+    (c.apps||[]).forEach(a=>console.log(a.name))}catch{}' 2>/dev/null || true)
 elif command -v pm2 >/dev/null; then
-  info "pm2: tüm süreçler yeniden başlatılıyor…"
+  info "pm2: tüm süreçler yeniden başlatılıyor (ecosystem tanımı yok)…"
   pm2 restart all --update-env
 else
   warn "pm2 bulunamadı — systemd kullanan dağıtımlarda: systemctl restart gnc-*.service"

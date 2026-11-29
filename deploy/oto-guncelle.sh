@@ -121,11 +121,19 @@ for r in "${UPDATED[@]}"; do
   if printf '%s\n' "${BUILD_REPOS[@]}" | grep -qx "$r"; then
     rm -rf "$d/.next.prev"
     [[ -d "$d/.next" ]] && mv "$d/.next" "$d/.next.prev"
+    # NEXT_PUBLIC_* DERLEME anında gömülür → üretimde servis linkleri prod alan adlarına çözümlenir
     if ( cd "$d" && NODE_OPTIONS=--max-old-space-size=$BUILD_MEM \
-         NEXT_TELEMETRY_DISABLED=1 node_modules/.bin/next build ) >>/var/log/gnc/build.log 2>&1; then
+         NEXT_TELEMETRY_DISABLED=1 NEXT_PUBLIC_SERVICES_MODE=production \
+         node_modules/.bin/next build ) >>/var/log/gnc/build.log 2>&1; then
       if [[ -d "$d/.next/standalone" ]]; then
         cp -r "$d/.next/static" "$d/.next/standalone/.next/"
         [[ -d "$d/public" ]] && cp -r "$d/public" "$d/.next/standalone/"
+        # Prisma sorgu motoru (.node) izleme ağacına düşmezse diye emniyet kopyası
+        for pkg in .prisma @prisma; do
+          if [[ -d "$d/node_modules/$pkg" && ! -d "$d/.next/standalone/node_modules/$pkg" ]]; then
+            cp -r "$d/node_modules/$pkg" "$d/.next/standalone/node_modules/$pkg"
+          fi
+        done
       fi
       rm -rf "$d/.next.prev"
       log "$r: derleme TAMAM"
