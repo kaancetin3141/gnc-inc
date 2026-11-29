@@ -211,8 +211,14 @@ if [[ "$MODE" == "ana-site" ]]; then
   APPS_NEXT=(gnc-inc)
 else
   # --- gnc-erp (3001) — SQLite tabanlı (repo şeması sqlite provider; PG DEĞİL) ---
-  # Mutlak path'li SQLite URL: standalone server'da cwd'den bağımsız çalışır.
-  write_env "$BASE_DIR/gnc-erp" "file:/opt/gnc/gnc-erp/db/gnc-erp.db"
+  # DİKKAT: Eski kurulum denemeleri .env'e PostgreSQL URL'i yazmış olabilir →
+  # P1012 (URL must start with file:) patlar. Bu yüzden ERP .env'i HER ZAMAN
+  # doğru SQLite URL'i ile yeniden yazılır (ERP'de korunacak başka secret yoktur).
+  cat > "$BASE_DIR/gnc-erp/.env" <<'ERPEOF'
+DATABASE_URL="file:/opt/gnc/gnc-erp/db/gnc-erp.db"
+NODE_ENV=production
+ERPEOF
+  info "gnc-erp/.env → SQLite (db/gnc-erp.db) olarak yazıldı"
   # --- randevu (3002) — kendi DB'si yok, ERP API'sine bağlanır ---
   [[ -f "$BASE_DIR/randevu/.env" ]] || cat > "$BASE_DIR/randevu/.env" <<EOF
 CRM_BASE_URL=http://127.0.0.1:3001
