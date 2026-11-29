@@ -29,6 +29,7 @@ async function getProjects(): Promise<ProjectData[]> {
         port: true,
         prodDomain: true,
         techStack: true,
+        features: true,
         image: true,
         status: true,
         featured: true,
@@ -73,7 +74,7 @@ export default async function Home() {
           }),
         }}
       />
-      <SiteHeader />
+      <SiteHeader projects={projects} />
       <main className="flex-1">
         <Hero />
         <QuickLinks />

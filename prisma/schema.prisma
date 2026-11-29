@@ -19,6 +19,7 @@ model PortfolioProject {
   port        Int? // sandbox portu (3000-3007); harici ürünlerde null
   prodDomain  String? // üretim alt alan adı, örn "crm.gncinc.online"
   techStack   String // virgülle ayrılmış: "Next.js 16, PostgreSQL, Prisma"
+  features    String? // JSON dizi: ürün detay modalındaki özellik listesi
   image       String? // /images/proj-xxx.png
   status      String   @default("live") // live | soon | maintenance
   featured    Boolean  @default(false)

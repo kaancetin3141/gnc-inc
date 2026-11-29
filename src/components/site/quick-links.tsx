@@ -14,6 +14,7 @@ const LINKS = [
   { label: "KaloriAI", port: 3003, prodDomain: "kaloriai.gncinc.online" },
   { label: "Fruit Storm!", port: 3004, prodDomain: "fruitstorm.gncinc.online" },
   { label: "Cubiq", port: 3005, prodDomain: "cubiq.gncinc.online" },
+  { label: "PetGuardian", port: 3006, prodDomain: "petguardian.gncinc.online" },
   { label: "GridPop", port: 3007, prodDomain: "gridpop.gncinc.online" },
 ] as const;
 

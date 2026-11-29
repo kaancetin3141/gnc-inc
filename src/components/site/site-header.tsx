@@ -1,9 +1,9 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useTheme } from "next-themes";
-import { Menu, Moon, Sun, ArrowUpRight } from "lucide-react";
+import { Menu, Moon, Sun, ArrowUpRight, ChevronDown, LayoutGrid } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   Sheet,
@@ -13,6 +13,7 @@ import {
   SheetTrigger,
 } from "@/components/ui/sheet";
 import { serviceUrl, SITE } from "@/lib/site-config";
+import type { ProjectData } from "./projects";
 
 // Meta.com navigasyon dili: kısa, kategorik, sağa yaslı
 const NAV = [
@@ -23,6 +24,117 @@ const NAV = [
   { href: "#sss", label: "S.S.S." },
   { href: "#iletisim", label: "İletişim" },
 ];
+
+/** Mega-menü grupları — ürünler kategorik kolonlara ayrılır */
+const MEGA_GROUPS: { title: string; categories: string[]; desc: string }[] = [
+  { title: "Platformlar", categories: ["product"], desc: "Web ve mobil platformlar" },
+  { title: "Yapay Zekâ", categories: ["ai"], desc: "AI destekli ürünler" },
+  { title: "Oyunlar", categories: ["game"], desc: "Ekosistemin eğlence kanadı" },
+];
+
+/**
+ * Meta.com tarzı mega-menü — "Ürünler" üzerinde açılan tam genişlik panel;
+ * tüm portföy ürünlerine kategorik düzen, canlı rozeti ve tek tıkla erişim.
+ */
+function ProductsMegaMenu({ projects }: { projects: ProjectData[] }) {
+  const [open, setOpen] = useState(false);
+  const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const enter = () => {
+    if (closeTimer.current) clearTimeout(closeTimer.current);
+    setOpen(true);
+  };
+  const leave = () => {
+    closeTimer.current = setTimeout(() => setOpen(false), 180);
+  };
+
+  // Kurumsal + AI ürünleri: product kategorisinde AI olanları ayır
+  const byGroup = MEGA_GROUPS.map((g) => ({
+    ...g,
+    items: projects.filter((p) => {
+      if (g.categories.includes("ai")) return p.slug === "kaloriai";
+      if (g.categories.includes("product")) return p.category === "product" && p.slug !== "kaloriai";
+      return g.categories.includes(p.category);
+    }),
+  })).filter((g) => g.items.length > 0);
+
+  return (
+    <div className="relative" onMouseEnter={enter} onMouseLeave={leave}>
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-haspopup="true"
+        onClick={() => setOpen((v) => !v)}
+        className="inline-flex items-center gap-1 rounded-full px-3.5 py-2 text-sm text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+      >
+        <LayoutGrid className="size-3.5" />
+        Ürünler
+        <ChevronDown className={`size-3.5 transition-transform duration-200 ${open ? "rotate-180" : ""}`} />
+      </button>
+
+      {open && (
+        <div
+          role="dialog"
+          aria-label="Ürünler mega menüsü"
+          className="absolute left-1/2 top-full z-50 mt-2 w-[min(94vw,760px)] -translate-x-1/2 rounded-2xl border border-border bg-popover p-6 shadow-2xl shadow-black/15"
+        >
+          <div className="grid gap-6 sm:grid-cols-3">
+            {byGroup.map((g) => (
+              <div key={g.title}>
+                <p className="text-xs font-semibold uppercase tracking-[0.16em] text-primary">
+                  {g.title}
+                </p>
+                <p className="mt-0.5 text-xs text-muted-foreground">{g.desc}</p>
+                <ul className="mt-3 space-y-1">
+                  {g.items.map((p) => (
+                    <li key={p.slug}>
+                      <a
+                        href={
+                          p.port != null && p.prodDomain
+                            ? serviceUrl({ port: p.port, prodDomain: p.prodDomain })
+                            : "#projeler"
+                        }
+                        className="group flex items-center justify-between gap-2 rounded-lg px-2.5 py-2 transition-colors hover:bg-accent"
+                      >
+                        <span className="min-w-0">
+                          <span className="flex items-center gap-1.5 text-sm font-medium">
+                            {p.name}
+                            {p.status === "live" && (
+                              <span className="size-1.5 shrink-0 rounded-full bg-primary" aria-hidden="true" />
+                            )}
+                          </span>
+                          <span className="line-clamp-2 block text-xs leading-snug text-muted-foreground">
+                            {p.tagline}
+                          </span>
+                        </span>
+                        <ArrowUpRight className="size-3.5 shrink-0 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100" />
+                      </a>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ))}
+          </div>
+
+          {/* Alt şerit — tümüne göz at */}
+          <div className="mt-5 flex items-center justify-between border-t border-border/70 pt-4">
+            <p className="text-xs text-muted-foreground">
+              {projects.length} canlı ürün — hepsi kendi sunucumuzda
+            </p>
+            <a
+              href="#projeler"
+              className="meta-link inline-flex items-center gap-1 text-sm text-primary"
+              onClick={() => setOpen(false)}
+            >
+              Tüm portföy
+              <ArrowUpRight className="size-3.5" />
+            </a>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
 
 function Logo() {
   return (
@@ -70,7 +182,7 @@ function ThemeToggle() {
   );
 }
 
-export function SiteHeader() {
+export function SiteHeader({ projects }: { projects: ProjectData[] }) {
   // Meta header'ı her zaman katıdır (cam efekti YOK); scroll'da sadece saç-teli gölge eklenir
   const [scrolled, setScrolled] = useState(false);
 
@@ -95,6 +207,7 @@ export function SiteHeader() {
 
         {/* Meta dili: nav ortaya-hizalı, sade metin, hover'da yumuşak zemin */}
         <nav className="hidden md:flex items-center gap-1" aria-label="Ana menü">
+          <ProductsMegaMenu projects={projects} />
           {NAV.map((n) => (
             <a
               key={n.href}
@@ -127,11 +240,35 @@ export function SiteHeader() {
                 <Menu className="size-5" />
               </Button>
             </SheetTrigger>
-            <SheetContent side="right" className="w-72">
+            <SheetContent side="right" className="w-72 overflow-y-auto">
               <SheetHeader>
                 <SheetTitle className="text-left">GNC Inc</SheetTitle>
               </SheetHeader>
               <nav className="flex flex-col gap-1 px-4" aria-label="Mobil menü">
+                {/* Ürünler — mobil mega-menü karşılığı */}
+                <p className="px-3 pb-1 pt-2 text-xs font-semibold uppercase tracking-[0.16em] text-primary">
+                  Ürünler
+                </p>
+                {projects.map((p) => (
+                  <a
+                    key={p.slug}
+                    href={
+                      p.port != null && p.prodDomain
+                        ? serviceUrl({ port: p.port, prodDomain: p.prodDomain })
+                        : "#projeler"
+                    }
+                    className="flex items-center justify-between rounded-full px-3 py-2.5 text-sm font-medium text-foreground/90 transition-colors hover:bg-accent"
+                  >
+                    <span className="flex items-center gap-2">
+                      {p.name}
+                      {p.status === "live" && (
+                        <span className="size-1.5 rounded-full bg-primary" aria-hidden="true" />
+                      )}
+                    </span>
+                    <ArrowUpRight className="size-3.5 text-muted-foreground" />
+                  </a>
+                ))}
+                <div className="my-2 border-t border-border/70" />
                 {NAV.map((n) => (
                   <a
                     key={n.href}

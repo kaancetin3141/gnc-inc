@@ -1,8 +1,10 @@
 "use client";
 
-import { ArrowRight, ArrowUpRight } from "lucide-react";
+import { useState } from "react";
+import { ArrowRight, ArrowUpRight, Maximize2 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Reveal } from "./reveal";
+import { ProductModal } from "./product-modal";
 import { serviceUrl } from "@/lib/site-config";
 
 export type ProjectData = {
@@ -14,6 +16,7 @@ export type ProjectData = {
   port: number | null;
   prodDomain: string | null;
   techStack: string;
+  features: string | null;
   image: string | null;
   status: string;
   featured: boolean;
@@ -29,7 +32,15 @@ const CATEGORY_LABEL: Record<string, string> = {
  * Meta.com vitrin dili: öne çıkan her ürün tam genişlik, dönüşümlü açık/mürekkep
  * zeminli bölümde — solda dev başlık + kısa metin + pill CTA, sağda büyük görsel.
  */
-function Showcase({ p, index }: { p: ProjectData; index: number }) {
+function Showcase({
+  p,
+  index,
+  onDetails,
+}: {
+  p: ProjectData;
+  index: number;
+  onDetails: (p: ProjectData) => void;
+}) {
   const dark = index % 2 === 1; // 2. ve 4. vitrin mürekkep siyahı
   const flip = index % 2 === 1; // görsel/metin sırası dönüşümlü
   const href =
@@ -84,6 +95,16 @@ function Showcase({ p, index }: { p: ProjectData; index: number }) {
             <ArrowRight className="size-4" />
           </a>
         )}
+        <button
+          type="button"
+          onClick={() => onDetails(p)}
+          className={`meta-link inline-flex items-center gap-1.5 text-sm ${
+            dark ? "text-[oklch(0.8_0.1_168)]" : "text-primary"
+          }`}
+        >
+          <Maximize2 className="size-3.5" />
+          Detaylar
+        </button>
       </div>
     </div>
   );
@@ -126,7 +147,7 @@ function Showcase({ p, index }: { p: ProjectData; index: number }) {
 }
 
 /** Standart ürün kartı — Meta'nın içerik kartı ızgarası */
-function ProjectCard({ p }: { p: ProjectData }) {
+function ProjectCard({ p, onDetails }: { p: ProjectData; onDetails: (p: ProjectData) => void }) {
   const href =
     p.port != null && p.prodDomain ? serviceUrl({ port: p.port, prodDomain: p.prodDomain }) : null;
 
@@ -177,6 +198,15 @@ function ProjectCard({ p }: { p: ProjectData }) {
           ) : (
             <span />
           )}
+          <button
+            type="button"
+            onClick={() => onDetails(p)}
+            aria-label={`${p.name} detayları`}
+            className="inline-flex items-center gap-1 text-sm text-muted-foreground transition-colors hover:text-foreground"
+          >
+            <Maximize2 className="size-3.5" />
+            Detaylar
+          </button>
         </div>
       </div>
     </article>
@@ -184,6 +214,7 @@ function ProjectCard({ p }: { p: ProjectData }) {
 }
 
 export function Projects({ projects }: { projects: ProjectData[] }) {
+  const [selected, setSelected] = useState<ProjectData | null>(null);
   const featured = projects.filter((p) => p.featured);
   const rest = projects.filter((p) => !p.featured);
 
@@ -191,7 +222,7 @@ export function Projects({ projects }: { projects: ProjectData[] }) {
     <div id="projeler" className="scroll-mt-20">
       {/* Öne çıkanlar: Meta tarzı dönüşümlü vitrinler */}
       {featured.map((p, i) => (
-        <Showcase key={p.slug} p={p} index={i} />
+        <Showcase key={p.slug} p={p} index={i} onDetails={setSelected} />
       ))}
 
       {/* Diğer ürünler: Meta içerik kartı ızgarası */}
@@ -209,12 +240,15 @@ export function Projects({ projects }: { projects: ProjectData[] }) {
           <div className="mt-10 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
             {rest.map((p, i) => (
               <Reveal key={p.slug} delay={Math.min(i * 0.07, 0.28)}>
-                <ProjectCard p={p} />
+                <ProjectCard p={p} onDetails={setSelected} />
               </Reveal>
             ))}
           </div>
         </section>
       )}
+
+      {/* Ürün detay diyaloğu — portföy merkezi */}
+      <ProductModal project={selected} open={selected != null} onOpenChange={(o) => !o && setSelected(null)} />
     </div>
   );
 }
