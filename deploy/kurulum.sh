@@ -509,6 +509,14 @@ done
 certbot --nginx "${CERT_ARGS[@]}" --redirect -n --agree-tos \
   -m "admin@$DOMAIN" || warn "certbot ilk denemede sertifika alamadı — DNS'i kontrol edip 'certbot --nginx' ile tekrar deneyin"
 
+# Sertifika zaten MEVCUTSA üstteki komut "yenileme gerekmiyor" deyip nginx'e
+# DOKUNMAZ — ama bizim taze kopyaladığımız conf SSL'siz (yalnızca :80) gelir ve
+# HTTPS çöker. Bu yüzden mevcut sertifikayı nginx'e yeniden KUR (SSL blokları
+# tazelensin) — yeni alındıysa zaten kuruldur, ikinci komut zararsızdır.
+certbot install --nginx --cert-name "$DOMAIN" -n --redirect >/dev/null 2>&1 \
+  || certbot install --nginx -d "$DOMAIN" -n --redirect >/dev/null 2>&1 \
+  || warn "SSL blokları tazelenemedi — elle çalıştırın: certbot install --nginx --cert-name $DOMAIN"
+
 # ----------------------------------------------------------------------------
 # 8) Güvenlik duvarı + yedekleme zamanlayıcısı
 # ----------------------------------------------------------------------------

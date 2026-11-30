@@ -18,6 +18,8 @@ const mono = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
+  metadataBase: new URL("https://gncinc.online"),
+  alternates: { canonical: "/" },
   title: {
     default: "GNC Inc — Yazılım ve Dijital Ürünler",
     template: "%s | GNC Inc",
@@ -43,7 +45,7 @@ export const metadata: Metadata = {
     title: "GNC Inc — Yazılım ve Dijital Ürünler",
     description:
       "8 canlı dijital ürün: GNC ERP & CRM, Randevu, KaloriAI, Fruit Storm, Cubiq, PetGuardian, GridPop — tek çatı altında.",
-    url: "https://www.gncinc.online",
+    url: "https://gncinc.online",
     siteName: "GNC Inc",
     locale: "tr_TR",
     type: "website",
