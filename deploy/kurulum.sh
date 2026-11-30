@@ -488,11 +488,38 @@ for f in /etc/nginx/sites-enabled/* /etc/nginx/conf.d/*.conf; do
   fi
 done
 
+# Kemer + pantolon askısı: yukarıdaki awk blok-temizliği bazı dosya biçimlerinde
+# blokları KAÇIRABİLİR (örn. 'server {' satırı farklı yazılmış eski dosyalar).
+# crm.gncinc.online'ın ERP yerine randevu sitesini göstermesi bu delikten olmuştu:
+# eski elle-yapılmış 'gnc' dosyası temizlenememiş, certbot SSL'i o eski bloklara
+# kurmuş, HTTPS trafiği yanlış porta düşmüştü. Bu yüzden: HÂLÂ bizim alan
+# adlarımızı bildiren yabancı dosya varsa dosyanın TAMAMI yedeğe taşınır —
+# 000-gncinc.online.conf tek yetkili config olarak kalır. (Yedek klasörü:
+# /etc/nginx/gnc-nginx-yedek-<zaman>/ — elle geri alınabilir. Tek atımlık
+# ayrı araç: deploy/nginx-duzelt.sh)
+NGINX_YEDEK_DIR="/etc/nginx/gnc-nginx-yedek-$(date +%Y%m%d-%H%M%S)"
+SWEPT_FILES=()
+for f in /etc/nginx/sites-enabled/* /etc/nginx/conf.d/*.conf; do
+  [[ -f "$f" ]] || continue
+  [[ "$(basename "$f")" == "000-gncinc.online.conf" ]] && continue
+  hit=0
+  for d in "${STRIP_DOMAINS[@]}"; do
+    grep -qE "server_name[^;]*[[:space:]]${d//./\\.}([ ;]|$)" "$f" 2>/dev/null && { hit=1; break; }
+  done
+  [[ $hit -eq 0 ]] && continue
+  mkdir -p "$NGINX_YEDEK_DIR"
+  warn "nginx: '$(basename "$f")' hâlâ bizim alan adlarımızı bildiriyor — dosya tamamıyla yedeğe taşınıyor: $NGINX_YEDEK_DIR/"
+  if mv "$f" "$NGINX_YEDEK_DIR/"; then SWEPT_FILES+=("$f"); fi
+done
+
 if nginx -t 2>/dev/null; then
   systemctl reload nginx
 else
   for f in "${STRIP_FILES[@]:-}"; do
     [[ -n "$f" && -f "$f.gnc-yedek" ]] && cp -a "$f.gnc-yedek" "$f"
+  done
+  for f in "${SWEPT_FILES[@]:-}"; do
+    [[ -n "$f" && -f "$NGINX_YEDEK_DIR/$(basename "$f")" ]] && mv "$NGINX_YEDEK_DIR/$(basename "$f")" "$f"
   done
   if nginx -t 2>/dev/null; then
     systemctl reload nginx
