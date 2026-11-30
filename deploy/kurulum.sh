@@ -325,13 +325,15 @@ for port in "${MODE_PORTS[@]}"; do
         # öldürülürse pm2 anında geri getirir; önce doğru kullanıcıda SİL.
         usr=$(systemctl show -p User --value "$unit" 2>/dev/null || true)
         [[ -z "$usr" || "$usr" == "root" ]] && usr="ubuntu"
-        fnm=$(sudo -u "$usr" bash -lc "pm2 jlist" 2>/dev/null | GNC_PID="$pid" node -e '
+        # bash -c (login değil): .profile çıktısı JSON parse'ı bozup adı bulamaz,
+        # süreç kill'e düşer, pm2 daemon'u onu anında GERİ GETİRİR (port yine dolu).
+        fnm=$(sudo -u "$usr" bash -c "pm2 jlist" 2>/dev/null | GNC_PID="$pid" node -e '
           let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{
             try{JSON.parse(s).forEach(p=>{if(String(p.pid)===process.env.GNC_PID)console.log(p.name)})}catch{}});' 2>/dev/null || true)
         if [[ -n "$fnm" ]]; then
           warn ":$port → '$usr' kullanıcısının pm2 süreci '$fnm' siliniyor"
-          sudo -u "$usr" bash -lc "pm2 delete $fnm" >/dev/null 2>&1 || true
-          sudo -u "$usr" bash -lc "pm2 save" >/dev/null 2>&1 || true
+          sudo -u "$usr" bash -c "pm2 delete $fnm" >/dev/null 2>&1 || true
+          sudo -u "$usr" bash -c "pm2 save" >/dev/null 2>&1 || true
         else
           warn ":$port → '$usr' pm2'sindeki süreç (pid $pid) durduruluyor"
           kill -TERM "$pid" 2>/dev/null || true; sleep 2; kill -KILL "$pid" 2>/dev/null || true
@@ -506,8 +508,12 @@ apt-get install -y certbot python3-certbot-nginx
 for host in "${HOSTS[@]}"; do
   dig +short "$host" | grep -q . || warn "$host DNS kaydı yok — atlanıyor"
 done
-certbot --nginx "${CERT_ARGS[@]}" --redirect -n --agree-tos \
-  -m "admin@$DOMAIN" || warn "certbot ilk denemede sertifika alamadı — DNS'i kontrol edip 'certbot --nginx' ile tekrar deneyin"
+# --expand: sunucuda istenen alan adlarının BİR KISMINI içeren eski bir sertifika
+# varsa (örn. eski kurulumdan kalma 6'lı set) certbot etkileşimsiz modda "mevcut
+# sertifikanın üzerine genişletmek ister misiniz" diye DURUR — --expand bunu
+# otomatik onaylar (tek birleşik sertifika, tek yenileme).
+certbot --nginx --expand "${CERT_ARGS[@]}" --redirect -n --agree-tos \
+  -m "admin@$DOMAIN" || warn "certbot ilk denemede sertifika alamadı — DNS'i kontrol edip 'certbot --nginx --expand' ile tekrar deneyin"
 
 # Sertifika zaten MEVCUTSA üstteki komut "yenileme gerekmiyor" deyip nginx'e
 # DOKUNMAZ — ama bizim taze kopyaladığımız conf SSL'siz (yalnızca :80) gelir ve
