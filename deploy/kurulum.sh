@@ -39,6 +39,27 @@ case "$MODE" in tum|ana-site) ;; *) err "Bilinmeyen mod: $MODE (geçerli: tum | 
 
 [[ $EUID -eq 0 ]] || { err "Root olarak çalıştırın: sudo bash $0"; exit 1; }
 
+# ANA-SİTE MODU KORUMASI: bu mod TAM EKOSİSTEMİN (gnc-erp + alt alan adları)
+# ÜZERİNE koşulursa 000-gncinc.online.conf, ana-site.conf ile DEĞİŞTİRİLİR →
+# crm./randevu./kaloriai./fruitstorm./mevepatlat./cubiq. nginx'ten DÜŞER.
+# Yanlışlıkla çalıştırmayı engellemek için tam ekosistem kuruluysa açık onay ister.
+if [[ "$MODE" == "ana-site" && "${2:-}" != "--devam" ]] \
+   && [[ -d "$BASE_DIR/gnc-erp" ]] \
+   && command -v pm2 >/dev/null 2>&1 \
+   && pm2 jlist 2>/dev/null | grep -q '"gnc-erp"'; then
+  err "UYARI: Bu sunucuda TAM EKOSİSTEM kurulu (gnc-erp/CRM çalışıyor)."
+  err "ana-site modu CRM'i ve tüm alt alan adlarını YAYINDAN DÜŞÜRÜR:"
+  err "  crm. randevu. kaloriai. fruitstorm. cubiq. → erişilemez olur"
+  err ""
+  err "  * TÜM ekosistemi kastediyorsanız:      sudo bash $0 tum"
+  err "  * GERÇEKTEN yalnız ana site istiyorsanız: sudo bash $0 ana-site --devam"
+  exit 1
+fi
+if [[ "$MODE" == "ana-site" && "${2:-}" == "--devam" ]]; then
+  warn "--devam alındı: ana-site modu tam ekosistemin üzerine yazıyor —"
+  warn "alt alan adları düşecek (geri dönüş: sudo bash $0 tum)"
+fi
+
 mkdir -p "$(dirname "$LOG_FILE")"
 exec > >(tee -a "$LOG_FILE") 2>&1
 
@@ -244,15 +265,38 @@ if [[ "$MODE" != "ana-site" ]]; then
 fi
 
 BUILD_MEM=2048; [[ $TOTAL_MB -le 2048 ]] && BUILD_MEM=1024
-info "Üretim derlemeleri (output: standalone; Node heap limiti ${BUILD_MEM}MB — RAM'e göre)…"
+BUILD_TIMEOUT=30; [[ $TOTAL_MB -le 2048 ]] && BUILD_TIMEOUT=60   # dk — düşük RAM'de derlemeler uzundur
+
+# RAM EMNİYETİ (≤1GB sunucularda hayati): derleme sırasında kendi servislerimizi
+# DURDUR — 8 servis + Turbopack derlemesi aynı anda RAM'i aşırınca derleme
+# DONMUŞ GİBİ kilitlenir (swap thrash; OOM katili Turbopack işçisini öldürür ve
+# next build habersiz sonsuza dek bekler). Servisler pm2 adımında taze tanımlarla
+# zaten geri gelir; bu arada nginx 502 verir (kurulum = yeniden dağıtım, kabul).
+if [[ "$MODE" == "ana-site" ]]; then
+  STOP_SERVICES="gnc-inc petguardian gridpop"
+else
+  STOP_SERVICES="gnc-inc gnc-erp randevu kaloriai fruitstorm cubiq petguardian gridpop"
+fi
+for svc in $STOP_SERVICES; do pm2 stop "$svc" >/dev/null 2>&1 || true; done
+
+info "Üretim derlemeleri (output: standalone; Node heap limiti ${BUILD_MEM}MB, uygulama başına en çok ${BUILD_TIMEOUT} dk)…"
 for app in "${APPS_NEXT[@]}"; do
   # KaloriAI: middleware.ts derlemeyi bozuyor — kaldır (repo içi dev script de aynısını yapar)
   [[ "$app" == "kaloriai" ]] && rm -f "$BASE_DIR/$app/src/middleware.ts" || true
   # NEXT_PUBLIC_* değerleri DERLEME anında pakete gömülür (çalışma zamanı env'i yetmez):
   # üretim derlemesinde servis bağlantıları prod alan adlarına çözümlenir
   # (serviceUrl → https://crm.gncinc.online vb. — sandbox ?XTransformPort= değil).
-  ( cd "$BASE_DIR/$app" && NODE_OPTIONS=--max-old-space-size=$BUILD_MEM NEXT_TELEMETRY_DISABLED=1 \
-     NEXT_PUBLIC_SERVICES_MODE=production node_modules/.bin/next build )  # node runtime — `bunx` React SSR prerender'ı kırıyor
+  info "→ $app derleniyor (bu sunucuda DAKİKALAR sürebilir — donma değil; izleme: top)…"
+  # node runtime — `bunx` React SSR prerender'ı kırıyor
+  if ! ( cd "$BASE_DIR/$app" && timeout "${BUILD_TIMEOUT}m" env \
+       NODE_OPTIONS=--max-old-space-size=$BUILD_MEM NEXT_TELEMETRY_DISABLED=1 \
+       NEXT_PUBLIC_SERVICES_MODE=production node_modules/.bin/next build ); then
+    err "$app derlemesi başarısız ya da ${BUILD_TIMEOUT} dk içinde bitmedi (timeout)."
+    err "  Muhtemel nedenler: RAM yetersiz (free -h) · OOM (sudo dmesg | tail -20) · disk (df -h)"
+    err "  Yeniden deneyin (idempotent — kaldığı yerden devam eder): sudo bash $0 $MODE"
+    exit 1
+  fi
+  info "✓ $app derlemesi tamam"
   # standalone ağacına statik varlıkları taşı
   if [[ -d "$BASE_DIR/$app/.next/standalone" ]]; then
     cp -r "$BASE_DIR/$app/.next/static" "$BASE_DIR/$app/.next/standalone/.next/"
@@ -546,9 +590,26 @@ certbot --nginx --expand "${CERT_ARGS[@]}" --redirect -n --agree-tos \
 # DOKUNMAZ — ama bizim taze kopyaladığımız conf SSL'siz (yalnızca :80) gelir ve
 # HTTPS çöker. Bu yüzden mevcut sertifikayı nginx'e yeniden KUR (SSL blokları
 # tazelensin) — yeni alındıysa zaten kuruldur, ikinci komut zararsızdır.
-certbot install --nginx --cert-name "$DOMAIN" -n --redirect >/dev/null 2>&1 \
-  || certbot install --nginx -d "$DOMAIN" -n --redirect >/dev/null 2>&1 \
-  || warn "SSL blokları tazelenemedi — elle çalıştırın: certbot install --nginx --cert-name $DOMAIN"
+# SERTİFİKA SEÇİMİ: ana alan adını kapsayan EN KAPSAMLI seti seç — eskiden parça
+# parça alınmış sertifikalar varsa 'cert-name gncinc.online' gibi bir isim eski
+# 4'lü seti kurar ve diğer alt alan adları SSL'siz kalırdı. En geniş set tüm
+# blokları tek seferde kapsar (10'lu birleşik set: gncinc.online + 9 alt alan).
+BEST_CERT="$(certbot certificates 2>/dev/null | awk -v dom="$DOMAIN" '
+  /Certificate Name:/ { name = $3 }
+  /Domains:/ { n = NF - 1; has = 0; for (i = 2; i <= NF; i++) if ($i == dom) has = 1
+                if (has && n > best) { best = n; bestname = name } }
+  END { print bestname }')"
+if [[ -n "$BEST_CERT" ]]; then
+  info "Mevcut en kapsamlı sertifika nginx'e kuruluyor: $BEST_CERT"
+  certbot install --nginx --cert-name "$BEST_CERT" -n --redirect >/dev/null 2>&1 || true
+  # Emniyet turu — kalan bloklar için alan adı bazlı kurulum:
+  for h in "${HOSTS[@]}"; do
+    certbot install --nginx -d "$h" -n --redirect >/dev/null 2>&1 || true
+  done
+else
+  certbot install --nginx -d "$DOMAIN" -n --redirect >/dev/null 2>&1 \
+    || warn "SSL blokları tazelenemedi — elle çalıştırın: sudo bash $DEPLOY_DIR/nginx-duzelt.sh"
+fi
 
 # ----------------------------------------------------------------------------
 # 8) Güvenlik duvarı + yedekleme zamanlayıcısı
@@ -586,6 +647,15 @@ for port in "${PORTS[@]}"; do
   code=$(curl -s -o /dev/null -w "%{http_code}" -m 5 "http://127.0.0.1:$port/" || echo 000)
   if [[ "$code" =~ ^[23] ]]; then info ":$port → HTTP $code ✓";
   else warn ":$port → HTTP $code (pm2 logs ile inceleyin)"; fi
+done
+
+# HTTPS kontrolü — nginx + SNI üzerinden (tarayıcının göreceği şey). crm'in
+# ERP'i, randevu'nun randevu sitesini göstermesi burada görünür; 2xx/3xx = iyi.
+info "HTTPS sağlık kontrolü…"
+for host in "${HOSTS[@]}"; do
+  code=$(curl -sk --resolve "$host:443:127.0.0.1" -o /dev/null -w "%{http_code}" -m 8 "https://$host/" || echo 000)
+  if [[ "$code" =~ ^[23] ]]; then info "https://$host → $code ✓";
+  else warn "https://$host → $code (elle düzeltme: sudo bash $DEPLOY_DIR/nginx-duzelt.sh)"; fi
 done
 
 echo
