@@ -158,7 +158,9 @@ for r in "${BUILD_REPOS[@]}"; do
   rm -rf "$d/.next.prev"
   [[ -d "$d/.next" ]] && mv "$d/.next" "$d/.next.prev"
   # NEXT_PUBLIC_* DERLEME anında gömülür → üretimde servis linkleri prod alan adlarına çözülür
-  if ( cd "$d" && timeout "${BUILD_TIMEOUT}m" env \
+  # timeout -k 30s: TERM'i yok sayan next.js süreci 30 sn sonra SIGKILL alır
+  # (yoksa timeout sonsuza kadar bekler ve kilidi saatlerce tutar)
+  if ( cd "$d" && nice -n 10 ionice -c2 -n7 timeout -k 30s "${BUILD_TIMEOUT}m" env \
        NODE_OPTIONS=--max-old-space-size=$BUILD_MEM NEXT_TELEMETRY_DISABLED=1 \
        NEXT_PUBLIC_SERVICES_MODE=production node_modules/.bin/next build ); then  # node runtime — `bunx` React SSR prerender'ı kırıyor
     if [[ -d "$d/.next/standalone" ]]; then

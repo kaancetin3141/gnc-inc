@@ -61,6 +61,21 @@ export BUN_INSTALL="/root/.bun"
 export PATH="$BUN_INSTALL/bin:$PATH"
 command -v bun >/dev/null 2>&1 || { export BUN_INSTALL="$HOME/.bun"; export PATH="$BUN_INSTALL/bin:$PATH"; }
 
+# --- ASKIDA KALAN DERLEME TEMİZLİĞİ -----------------------------------------
+# GNU `timeout` TERM gönderir; `--kill-after` verilmezse çocuk süreç TERM'i
+# yok saydığında SONSUZA KADAR bekler. Next.js tam bunu yaptı: 60 dk sonra
+# TERM aldı, ölmedi, kilit 2+ saat elde kaldı ve her cron turu "Başka bir
+# dağıtım sürüyor" deyip çıktı. 70 dk'yı aşan build = kesin takılmış.
+STUCK_SECS="${GNC_BUILD_STUCK_SECS:-4200}"   # 70 dk
+for pid in $(pgrep -f "next build" 2>/dev/null); do
+  et=$(ps -o etimes= -p "$pid" 2>/dev/null | tr -d ' ')
+  [[ -z "$et" ]] && continue
+  (( et > STUCK_SECS )) || continue
+  warn "askıya takılmış derleme: PID $pid ($((et/60)) dk) — zorla kapatılıyor"
+  pkill -KILL -f "next build" 2>/dev/null || true
+  sleep 3   # kilit sahibi script'in düşüp kilidi bırakmasını bekle
+done
+
 # --- Kilidi al — başka bir oto-guncelle koşuyorsa sessiz çık; bekci de bu
 # --- kilidi görür ve dağıtım sırasında müdahale etmez.
 exec 9>"$LOCK_FILE"
@@ -199,7 +214,9 @@ for r in "${UPDATED[@]}"; do
     # NEXT_PUBLIC_* DERLEME anında gömülür → üretimde servis linkleri prod alan adlarına çözümlenir
     # nice/ionice: derleme CPU ve diskte dusuk oncelikli calissin, siteler
     # yavaslamasin (1 CPU'lu t3.micro'da fark belirgin).
-    if ( cd "$d" && nice -n 10 ionice -c2 -n7 timeout "${BUILD_TIMEOUT}m" env NODE_OPTIONS=--max-old-space-size=$BUILD_MEM \
+    # timeout -k: TERM'i yok sayan süreç 30 sn sonra SIGKILL alır. Bu olmadan
+    # derleme asılı kalıyor ve kilidi saatlerce tutuyordu.
+    if ( cd "$d" && nice -n 10 ionice -c2 -n7 timeout -k 30s "${BUILD_TIMEOUT}m" env NODE_OPTIONS=--max-old-space-size=$BUILD_MEM \
          NEXT_TELEMETRY_DISABLED=1 NEXT_PUBLIC_SERVICES_MODE=production \
          node_modules/.bin/next build ) >>/var/log/gnc/build.log 2>&1; then
       if [[ -d "$d/.next/standalone" ]]; then

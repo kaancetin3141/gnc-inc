@@ -27,6 +27,23 @@ mkdir -p "$LOG_DIR" "$STATE_DIR"
 
 command -v pm2 >/dev/null 2>&1 || exit 0   # pm2 yoksa sessiz çık (kurulum öncesi)
 
+# ---------------------------------------------------------------------------
+# 0) ASKIDA KALAN DERLEME — kilit kontrolünden ÖNCE çalışmalı
+#    `timeout` TERM gönderir; çocuk TERM'i yok sayarsa `--kill-after` yoksa
+#    SONSUZA KADAR bekler. Sonuç: kilit 2+ saat elde kalır, bekçi "dağıtım
+#    sürüyor" deyip çıkar ve HİÇBİR şey kurtarılmaz. 70 dk = kesin takılmış.
+# ---------------------------------------------------------------------------
+STUCK_SECS="${GNC_BUILD_STUCK_SECS:-4200}"   # 70 dk
+for pid in $(pgrep -f "next build" 2>/dev/null); do
+  et=$(ps -o etimes= -p "$pid" 2>/dev/null | tr -d ' ')
+  [[ -z "$et" ]] && continue
+  (( et > STUCK_SECS )) || continue
+  err "ASKIYA TAKILMIŞ DERLEME: PID $pid, $((et/60)) dk — zorla kapatılıyor"
+  pkill -KILL -f "next build" 2>/dev/null || true
+  sleep 3
+  err "Derleme durduruldu; kilit bırakıldı. Sonraki tur (10 dk) yeniden deneyecek."
+done
+
 # Dağıtım sürerken karışma — oto-guncelle kendi sağlık kontrollerini yapar
 exec 8>"$LOCK_FILE"
 flock -n 8 || { log "Dağıtım sürüyor — bu tur atlanıyor."; exit 0; }

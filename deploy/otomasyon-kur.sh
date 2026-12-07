@@ -77,17 +77,18 @@ info "yarım kalan derlemeler kontrol ediliyor"
 for r in "${BUILD_REPOS[@]}"; do
   d="$BASE_DIR/$r"
   [[ -d "$d" ]] || continue
-  if [[ ! -f "$d/.next/standalone/server.js" ]]; then
-    if [[ -d "$d/.next.prev" ]]; then
-      warn "$r: .next eksik → eski derleme geri yükleniyor"
-      rm -rf "$d/.next.bozuk"
-      [[ -d "$d/.next" ]] && mv "$d/.next" "$d/.next.bozuk"
-      mv "$d/.next.prev" "$d/.next"
-      ok "$r: eski sürüm geri geldi"
-    else
-      err "$r: NE .next NE .next.prev var → yeniden derleme şart"
-      err "     sudo bash $DEPLOY_DIR/guncelle.sh $r"
-    fi
+  # DEĞİŞMEZ: .next.prev yalnızca derleme başlarken oluşturulur ve ancak
+  # derleme BAŞARIYLA bitince silinir. Yani .next.prev varsa önceki derleme
+  # yarım kalmıştır — .next "sağlam görünse" bile ona güvenilmez.
+  if [[ -d "$d/.next.prev" ]]; then
+    warn "$r: yarım kalmış derleme (.next.prev var) → sağlam sürüm geri yükleniyor"
+    rm -rf "$d/.next.bozuk"
+    [[ -d "$d/.next" ]] && mv "$d/.next" "$d/.next.bozuk"
+    mv "$d/.next.prev" "$d/.next"
+    ok "$r: eski sürüm geri geldi"
+  elif [[ ! -f "$d/.next/standalone/server.js" ]]; then
+    err "$r: .next eksik ve sağlam yedek yok → yeniden derleme şart"
+    err "     sudo bash $DEPLOY_DIR/guncelle.sh $r"
   else
     ok "$r: derleme sağlam"
   fi
