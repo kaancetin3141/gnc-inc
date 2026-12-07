@@ -14,6 +14,9 @@ deploy/
 ├── guncelle.sh                   # Tek komutla tüm ekosistemi güncelle (git pull + build + restart)
 ├── servis.sh                     # Tek komutla servis yönetimi (durum | baslat | durdur | saglik | loglar)
 ├── backup.sh                     # Günlük PostgreSQL + upload yedeklemesi (14 gün rotasyon)
+├── nginx-duzelt.sh               # TEK SEFERLİK: crm→randevu yönlendirmesini düzelten nginx temizliği
+├── password-rotate.sh            # PostgreSQL parolalarını döndürür (sızıntı sonrası ZORUNLU)
+├── repo-private-gecis.sh         # Repolar PRIVATE'a geçerken sunucu git erişimini token'a taşır
 ├── SUNUCU-KOMUTLARI.md           # Port haritası + operasyon referansı
 ├── nginx/
 │   ├── gncinc.online.conf        # 8 alt alan adı + wildcard randevu vhost'ları (tum modu)

@@ -89,6 +89,46 @@ sudo /usr/local/bin/gnc-oto-guncelle     # push'tan sonra hemen yayına al
 sudo /usr/local/bin/gnc-bekci            # sağlığı hemen kontrol et
 ```
 
+## Repoları Private Yapma ve Versiyon Takibi
+
+Repolar private olursa sunucudaki `git pull`/`clone`/`fetch` (kurulum, guncelle,
+oto-guncelle) **401 ile kırılır**. Çözüm: root gitconfig'e `insteadOf` URL rewrite
+kuralı — depolarda ve scriptlerde hiçbir değişiklik gerekmez.
+
+**Sıra önemli:**
+1. GitHub'da Fine-grained PAT üret: *Settings → Developer settings → Fine-grained
+   tokens* → Repository access: **Only select repositories** → 8 GNC deposu →
+   Permissions → Contents: **Read-only** → 90 gün geçerlilik
+2. Repolar hâlâ PUBLIC iken (token API ile sınanır — public'de fetch testi token'ı
+   doğrulayamaz, çünkü git önce anonim dener):
+   ```bash
+   sudo GNC_GIT_TOKEN=github_pat_XXXX bash /opt/gnc/gnc-inc/deploy/repo-private-gecis.sh
+   # Beklenen: "Token geçerli" + 8/8 "erişilebilir" + rewrite kuralı yazıldı
+   ```
+3. GitHub'da 8 repoyu private yap: *Settings → Danger Zone → Change visibility*
+4. Private'a geçtikten sonra gerçek doğrulama (fetch bu kez token'la zorunlu):
+   ```bash
+   sudo GNC_GIT_TOKEN=github_pat_XXXX bash /opt/gnc/gnc-inc/deploy/repo-private-gecis.sh --dogrula
+   # Beklenen: fetch 8/8 başarılı (kurulu depo sayısı kadar)
+   ```
+
+**Notlar:** Token `/root/.gitconfig` içinde yaşar (root dışı erişemez), `git remote -v`
+temiz kalır. Token'ı değiştirmek için yenisiyle script'i tekrar çalıştırın (rotasyon
+güvenli — eski kural otomatik silinir). Rewrite'ı kaldırmak: `--temizle` (repolar
+private ise pull çalışmaz!).
+
+**Versiyon takibi (GitHub'da ücretsiz):**
+```bash
+# Bilgisayarınızda: sürüm etiketi (tag) atayın
+git tag -a v1.0.0 -m "GNC ERP — ilk stabil sürüm"
+git push origin v1.0.0
+# GitHub → repo → Releases → "Draft a new release" → tag seçin + değişiklik notu
+# İki sürüm arasındaki farkı gör: repo → Compare → v1.0.0...v1.1.0
+```
+Alternatif platformlar: GitLab/Bitbucket/Codeberg (ücretsiz private repo) — ancak
+deploy zinciri GitHub token'ıyla kurulduğu için GitHub'da kalmak en az sürtünmeli.
+AWS CodeCommit yeni müşterilere kapalı; self-hosted Gitea 909MB RAM'de önerilmez.
+
 ## Günlük Operasyon
 
 ```bash
