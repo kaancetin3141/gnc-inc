@@ -19,8 +19,11 @@ set -euo pipefail
 
 BASE_DIR="/opt/gnc"
 SERVICES=(gnc-inc gnc-erp randevu kaloriai fruitstorm cubiq petguardian gridpop)
-PORTS=([gnc-inc]=3000 [gnc-erp]=3001 [randevu]=3002 [kaloriai]=3003
-       [fruitstorm]=3004 [cubiq]=3005 [petguardian]=3006 [gridpop]=3007)
+# declare -A ZORUNLU: yoksa bash bunu sıralı dizi sanır, [gnc-inc] alt indisini
+# ARİTMETİK ifade olarak çözer (gnc − inc değişkenleri) → set -u altında
+# "gnc: unbound variable" patlar. (bekci.sh'teki PORT_OF doğru örnektir.)
+declare -A PORTS=([gnc-inc]=3000 [gnc-erp]=3001 [randevu]=3002 [kaloriai]=3003
+                  [fruitstorm]=3004 [cubiq]=3005 [petguardian]=3006 [gridpop]=3007)
 
 info()  { echo -e "\033[0;32m[+]\033[0m $*"; }
 warn()  { echo -e "\033[0;33m[!]\033[0m $*"; }
@@ -100,11 +103,11 @@ if not a: print('yok')
 else:
     pm=a.get('pm2_env',{})
     status=pm.get('status','?')
-    up=pm.get('pm_uptime',0)
+    up=pm.get('pm_uptime',0)   # pm2 bunu MİLİSANİYE verir
     restarts=pm.get('restart_time','?')
     import datetime
-    dur=datetime.datetime.now().timestamp()-up if up else 0
-    h=int(dur//3600); m=int((dur%3600)//60)
+    dur=(datetime.datetime.now().timestamp()*1000-up) if up else 0
+    h=int(dur//3600000); m=int((dur%3600000)//60000)
     print(f'{status} {h}s {m}dk {restarts}')
 " 2>/dev/null || echo "yok")
       if [[ "$row" == "yok" ]]; then
