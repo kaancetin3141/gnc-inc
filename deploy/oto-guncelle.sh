@@ -106,6 +106,26 @@ for r in "${UPDATED[@]}"; do
 done
 
 STOPPED=()
+RESTART_DONE=0
+
+# Durdurulan servisleri HER durumda geri getir (hata, Ctrl-C, SIGHUP, OOM).
+# Aksi halde bu script yarida kalinca servisler KAPALI kalir -> nginx 502.
+geri_getir() {
+  [[ $RESTART_DONE -eq 1 ]] && return 0
+  [[ ${#STOPPED[@]} -eq 0 ]] && return 0
+  command -v pm2 >/dev/null 2>&1 || return 0
+  RESTART_DONE=1
+  log "pm2: durdurulan servisler geri baslatiliyor: ${STOPPED[*]}"
+  for svc in "${STOPPED[@]}"; do
+    pm2 restart "$svc" --update-env >/dev/null 2>&1 \
+      || pm2 start "$svc" >/dev/null 2>&1 \
+      || err "$svc baslatilamadi - elle: pm2 start $svc"
+  done
+  pm2 save >/dev/null 2>&1 || true
+}
+trap 'geri_getir' EXIT
+trap 'geri_getir; exit 130' INT TERM HUP
+
 pm2_ok=1
 command -v pm2 >/dev/null 2>&1 || pm2_ok=0
 if [[ $pm2_ok -eq 1 ]]; then
@@ -125,9 +145,7 @@ fi
 FREE_MB=$(awk '/MemAvailable/ {printf "%d", $2/1024}' /proc/meminfo)
 if [[ $FREE_MB -lt 450 ]]; then
   warn "Boş RAM ${FREE_MB}MB (<450MB) — bu tur erteleniyor; durdurulan servisler geri başlatılıyor"
-  for svc in "${STOPPED[@]}"; do
-    pm2 restart "$svc" >/dev/null 2>&1 || pm2 start "$svc" >/dev/null 2>&1 || true
-  done
+  geri_getir
   exit 0
 fi
 
@@ -172,6 +190,13 @@ for r in "${UPDATED[@]}"; do
           fi
         done
       fi
+      # Yarim derleme korumasi: BUILD_ID veya standalone/server.js yoksa
+      # "basarili" sayma, eski surume don.
+      if [[ ! -f "$d/.next/BUILD_ID" || ! -f "$d/.next/standalone/server.js" ]]; then
+        err "$r: derleme ciktisi EKSIK (BUILD_ID/standalone yok) - eski surum geri aliniyor"
+        rm -rf "$d/.next"; [[ -d "$d/.next.prev" ]] && mv "$d/.next.prev" "$d/.next"
+        FAILED+=("$r"); continue
+      fi
       rm -rf "$d/.next.prev"
       log "$r: derleme TAMAM"
     else
@@ -206,6 +231,7 @@ if [[ ${#TO_RESTART[@]} -gt 0 && $pm2_ok -eq 1 ]]; then
       || err "$svc başlatılamadı — elle: pm2 start $svc"
   done
   pm2 save >/dev/null 2>&1 || true
+  RESTART_DONE=1   # trap'in tekrar restart etmesini engelle
 else
   [[ ${#TO_RESTART[@]} -eq 0 ]] && log "Yeniden başlatılacak süreç yok"
 fi

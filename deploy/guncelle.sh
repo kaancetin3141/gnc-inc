@@ -43,11 +43,12 @@ err()   { echo -e "\033[0;31m[x]\033[0m $*" >&2; }
 
 [[ $EUID -eq 0 ]] || { err "Root olarak çalıştırın: sudo bash $0"; exit 1; }
 
-# Aynı anda iki güncelleme çalışmasın (RAM + dosya yarışı + çift pm2 restart)
-exec 9>/var/lock/gnc-guncelle.lock
+# Aynı anda iki güncelleme çalışmasın (RAM + dosya yarışı + çift pm2 restart).
+# Kilit adı oto-guncelle.sh ve bekci.sh ile ORTAK — üçü birbirini görür.
+exec 9>/var/lock/gnc-update.lock
 if ! flock -n 9; then
   err "Başka bir güncelleme hâlâ çalışıyor — bitmesini bekleyin."
-  err "Kilitli kaldıysa: sudo fuser -k /var/lock/gnc-guncelle.lock"
+  err "Kilitli kaldıysa: sudo fuser -k /var/lock/gnc-update.lock"
   exit 1
 fi
 
