@@ -55,6 +55,8 @@ log()  { echo "$(date '+%F %T') $LOG_TAG $*"; }
 warn() { echo "$(date '+%F %T') $LOG_TAG [!] $*"; }
 err()  { echo "$(date '+%F %T') $LOG_TAG [x] $*" >&2; }
 
+mkdir -p /var/log/gnc   # build.log ve cron loglari buraya
+
 export BUN_INSTALL="/root/.bun"
 export PATH="$BUN_INSTALL/bin:$PATH"
 command -v bun >/dev/null 2>&1 || { export BUN_INSTALL="$HOME/.bun"; export PATH="$BUN_INSTALL/bin:$PATH"; }
@@ -92,6 +94,8 @@ log "Güncellenecek depolar: ${UPDATED[*]}"
 
 TOTAL_MB=$(awk '/MemTotal/ {printf "%d", $2/1024}' /proc/meminfo)
 BUILD_MEM=2048; [[ $TOTAL_MB -le 2048 ]] && BUILD_MEM=1024
+# 1GB'in altinda heap'i kucult: swap'a daha az tasar, OOM riski duser
+[[ $TOTAL_MB -le 1200 ]] && BUILD_MEM=768
 BUILD_TIMEOUT=30; [[ $TOTAL_MB -le 2048 ]] && BUILD_TIMEOUT=60   # dk
 
 # ---------------------------------------------------------------------------
@@ -143,11 +147,27 @@ if [[ ${#STOPPED[@]} -gt 0 ]]; then
 fi
 
 FREE_MB=$(awk '/MemAvailable/ {printf "%d", $2/1024}' /proc/meminfo)
-if [[ $FREE_MB -lt 450 ]]; then
-  warn "Boş RAM ${FREE_MB}MB (<450MB) — bu tur erteleniyor; durdurulan servisler geri başlatılıyor"
+SWAP_FREE_MB=$(awk '/SwapFree/ {printf "%d", $2/1024}' /proc/meminfo)
+# 909MB'lik t3.micro'da 8 servis calisirken MemAvailable 200-350MB arasindadir;
+# eski 450MB esigi HIC saglanmiyordu -> otomatik dagitim sonsuza dek erteleniyordu.
+# 4GB swap oldugu icin 200MB yeterli: derleme yavaslar ama tamamlanir.
+MIN_FREE_MB="${GNC_MIN_FREE_MB:-200}"
+if [[ $FREE_MB -lt $MIN_FREE_MB ]]; then
+  if [[ -n "${GNC_BUILD_FORCE:-}" ]]; then
+    warn "Boş RAM ${FREE_MB}MB < ${MIN_FREE_MB}MB ama GNC_BUILD_FORCE=1 — devam ediliyor"
+  else
+    warn "Boş RAM ${FREE_MB}MB (<${MIN_FREE_MB}MB) — bu tur erteleniyor; durdurulan servisler geri başlatılıyor"
+    warn "Hemen denemek icin: sudo GNC_BUILD_FORCE=1 /usr/local/bin/gnc-oto-guncelle"
+    geri_getir
+    exit 0
+  fi
+fi
+if [[ $SWAP_FREE_MB -lt 400 ]]; then
+  warn "Swap neredeyse dolu (${SWAP_FREE_MB}MB bos) — bu tur erteleniyor"
   geri_getir
   exit 0
 fi
+log "RAM: ${FREE_MB}MB bos, swap: ${SWAP_FREE_MB}MB bos — derlemeye baslaniyor"
 
 # ---------------------------------------------------------------------------
 # 3) Güncellenen depoları SIRAYLA derle (paralel YOK — düşük RAM dostu)
@@ -177,7 +197,9 @@ for r in "${UPDATED[@]}"; do
     rm -rf "$d/.next.prev"
     [[ -d "$d/.next" ]] && mv "$d/.next" "$d/.next.prev"
     # NEXT_PUBLIC_* DERLEME anında gömülür → üretimde servis linkleri prod alan adlarına çözümlenir
-    if ( cd "$d" && timeout "${BUILD_TIMEOUT}m" env NODE_OPTIONS=--max-old-space-size=$BUILD_MEM \
+    # nice/ionice: derleme CPU ve diskte dusuk oncelikli calissin, siteler
+    # yavaslamasin (1 CPU'lu t3.micro'da fark belirgin).
+    if ( cd "$d" && nice -n 10 ionice -c2 -n7 timeout "${BUILD_TIMEOUT}m" env NODE_OPTIONS=--max-old-space-size=$BUILD_MEM \
          NEXT_TELEMETRY_DISABLED=1 NEXT_PUBLIC_SERVICES_MODE=production \
          node_modules/.bin/next build ) >>/var/log/gnc/build.log 2>&1; then
       if [[ -d "$d/.next/standalone" ]]; then
