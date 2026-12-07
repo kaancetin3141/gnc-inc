@@ -43,6 +43,14 @@ err()   { echo -e "\033[0;31m[x]\033[0m $*" >&2; }
 
 [[ $EUID -eq 0 ]] || { err "Root olarak çalıştırın: sudo bash $0"; exit 1; }
 
+# Aynı anda iki güncelleme çalışmasın (RAM + dosya yarışı + çift pm2 restart)
+exec 9>/var/lock/gnc-guncelle.lock
+if ! flock -n 9; then
+  err "Başka bir güncelleme hâlâ çalışıyor — bitmesini bekleyin."
+  err "Kilitli kaldıysa: sudo fuser -k /var/lock/gnc-guncelle.lock"
+  exit 1
+fi
+
 export BUN_INSTALL="/root/.bun"
 export PATH="$BUN_INSTALL/bin:$PATH"
 command -v bun >/dev/null || { export BUN_INSTALL="$HOME/.bun"; export PATH="$BUN_INSTALL/bin:$PATH"; }
@@ -103,6 +111,27 @@ BUILD_TIMEOUT=30; [[ $TOTAL_MB -le 2048 ]] && BUILD_TIMEOUT=60   # dk — düş�
 # RAM'i aşınca derleme DONMUŞ GİBİ kilitlenir (swap thrash; OOM işçiyi öldürür,
 # next build habersiz bekler). Servisler aşağıda geri başlatılacak.
 STOPPED=()
+RESTART_DONE=0
+
+# Durdurulan servisleri HER durumda geri getir: normal bitiş, hata, Ctrl-C,
+# terminal kapanması/SIGHUP, SSH kopması. Aksi halde güncelleme yarıda kalınca
+# servisler KAPALI kalır ve nginx 502 vermeye başlar (yaşandı).
+geri_getir() {
+  [[ $RESTART_DONE -eq 1 ]] && return 0
+  [[ ${#STOPPED[@]} -eq 0 ]] && return 0
+  command -v pm2 >/dev/null 2>&1 || return 0
+  RESTART_DONE=1
+  info "pm2: durdurulan servisler geri başlatılıyor: ${STOPPED[*]}"
+  for svc in "${STOPPED[@]}"; do
+    pm2 restart "$svc" --update-env >/dev/null 2>&1 \
+      || pm2 start "$svc" >/dev/null 2>&1 \
+      || warn "$svc başlatılamadı — elle: pm2 start $svc"
+  done
+  pm2 save >/dev/null 2>&1 || true
+}
+trap 'geri_getir' EXIT
+trap 'geri_getir; exit 130' INT TERM HUP
+
 for r in "${BUILD_REPOS[@]}"; do
   [[ -d "$BASE_DIR/$r" ]] || continue
   for svc in ${RESTART_WITH[$r]}; do
@@ -141,6 +170,14 @@ for r in "${BUILD_REPOS[@]}"; do
         fi
       done
     fi
+    # Derleme "başarılı" görünse de yarım kalabilir (OOM, timeout, kesilen süreç).
+    # BUILD_ID veya pm2'nin çalıştırdığı standalone/server.js yoksa eski sürüme dön.
+    if [[ ! -f "$d/.next/BUILD_ID" || ! -f "$d/.next/standalone/server.js" ]]; then
+      err "$r: derleme çıktısı EKSİK (BUILD_ID / standalone/server.js yok) — ESKİ derleme geri alınıyor"
+      rm -rf "$d/.next"; [[ -d "$d/.next.prev" ]] && mv "$d/.next.prev" "$d/.next"
+      BUILD_FAILED+=("$r")
+      continue
+    fi
     rm -rf "$d/.next.prev"
     info "$r: derleme tamam"
   else
@@ -155,14 +192,7 @@ done
 #    sürümüyle). Yalnız GNC servislerine dokunulur — yabancı pm2 süreçlerine değil.
 # ----------------------------------------------------------------------------
 if command -v pm2 >/dev/null; then
-  if [[ ${#STOPPED[@]} -gt 0 ]]; then
-    info "pm2: durdurulan servisler geri başlatılıyor: ${STOPPED[*]}"
-    for svc in "${STOPPED[@]}"; do
-      pm2 restart "$svc" --update-env >/dev/null 2>&1 \
-        || pm2 start "$svc" >/dev/null 2>&1 \
-        || warn "$svc başlatılamadı — elle: pm2 start $svc"
-    done
-  fi
+  geri_getir
   if [[ -n "$ONLY" ]] && [[ ${#STOPPED[@]} -eq 0 ]]; then
     info "pm2: $ONLY yeniden başlatılıyor…"
     pm2 restart "$ONLY" --update-env >/dev/null 2>&1 || warn "$ONLY pm2'de değil"
