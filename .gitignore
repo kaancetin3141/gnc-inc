@@ -22,3 +22,8 @@ mini-services/
 .zscripts/.github-token
 .zscripts/dev.pid
 .zscripts/dev.log
+
+# --- secrets (repoya ASLA girmez) ---
+.env
+.env.*
+!.env.example
