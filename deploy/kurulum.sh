@@ -556,6 +556,15 @@ for f in /etc/nginx/sites-enabled/* /etc/nginx/conf.d/*.conf; do
   if mv "$f" "$NGINX_YEDEK_DIR/"; then SWEPT_FILES+=("$f"); fi
 done
 
+# nginx KAPALI olabilir (ör. temiz kurulumda 'systemctl stop nginx' sonrası).
+# 'reload' kapalı serviste "nginx.service is not active, cannot reload" verir ve
+# aşağıdaki certbot adımı da başarısız olur -> SSL blokları eksik kalır.
+if ! systemctl is-active --quiet nginx; then
+  warn "nginx aktif değil - başlatılıyor"
+  systemctl enable nginx >/dev/null 2>&1 || true
+  systemctl start nginx || warn "nginx başlatılamadı - devam ediliyor"
+fi
+
 if nginx -t 2>/dev/null; then
   systemctl reload nginx
 else
