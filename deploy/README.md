@@ -15,6 +15,7 @@ deploy/
 ├── servis.sh                     # Tek komutla servis yönetimi (durum | baslat | durdur | saglik | loglar)
 ├── backup.sh                     # Günlük PostgreSQL + upload yedeklemesi (14 gün rotasyon)
 ├── nginx-duzelt.sh               # TEK SEFERLİK: crm→randevu yönlendirmesini düzelten nginx temizliği
+├── ssl-kur.sh                     # 9 alan adı HTTPS: certbot certonly + nginx SSL blokları (--kontrol modu var)
 ├── password-rotate.sh            # PostgreSQL parolalarını döndürür (sızıntı sonrası ZORUNLU)
 ├── repo-private-gecis.sh         # Repolar PRIVATE'a geçerken sunucu git erişimini token'a taşır
 ├── SUNUCU-KOMUTLARI.md           # Port haritası + operasyon referansı
