@@ -31,21 +31,39 @@ err()   { echo -e "\033[0;31m[x]\033[0m $*" >&2; }
 CMD="${1:-durum}"
 SVC="${2:-}"
 
+# ecosystem.config.cjs'te tanımlı YALNIZ GNC servislerinin adları — pm2'deki
+# yabancı süreçlere (kullanıcının eski kişisel kurulumları vb.) DOKUNMAZ.
+# Dosya yoksa/okunamıyorsa bilinen 8 servise düşer.
+# (DIKKAT: node catch{} hatayı yutup BOŞ çıkış 0 döndürür — fallback için
+#  `||` yetmez, çıktının boş olup olmadığı da kontrol edilmeli.)
+gnc_services() {
+  local out
+  out="$(node -e 'try{const c=require("'$BASE_DIR'/ecosystem.config.cjs");
+    (c.apps||[]).forEach(a=>console.log(a.name))}catch{}' 2>/dev/null || true)"
+  if [[ -n "$out" ]]; then printf '%s\n' "$out"; else printf '%s\n' "${SERVICES[@]}"; fi
+}
+
 case "$CMD" in
   baslat)
-    info "Tüm servisler başlatılıyor…"
+    info "Tüm GNC servisleri başlatılıyor…"
     pm2 start "$BASE_DIR/ecosystem.config.cjs" --update-env >/dev/null
     pm2 save >/dev/null
     info "Tamam. Durum için: sudo bash $0 durum"
     ;;
   durdur)
-    info "Tüm servisler durduruluyor…"
-    pm2 stop all >/dev/null
+    info "GNC servisleri durduruluyor…"
+    while read -r s; do
+      [[ -z "$s" ]] && continue
+      pm2 stop "$s" >/dev/null 2>&1 || true
+    done < <(gnc_services)
     info "Tamam."
     ;;
   yeniden)
-    info "Tüm servisler yeniden başlatılıyor…"
-    pm2 restart all --update-env >/dev/null
+    info "GNC servisleri yeniden başlatılıyor…"
+    while read -r s; do
+      [[ -z "$s" ]] && continue
+      pm2 restart "$s" --update-env >/dev/null 2>&1 || pm2 start "$s" >/dev/null 2>&1 || true
+    done < <(gnc_services)
     pm2 save >/dev/null
     info "Tamam."
     ;;

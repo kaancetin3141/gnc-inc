@@ -13,6 +13,13 @@
 #   curl -fsSL https://raw.githubusercontent.com/kaancetin3141/gnc-inc/main/deploy/hazirlik.sh | sudo bash -s -- ana-site
 #        ↑ AWS t3.micro gibi düşük RAM'li sunucular: SADECE ANA SİTE (gnc-inc)
 #
+#   NOT: t3.micro'da TAM EKOSİSTEM (tum modu) DA ÇALIŞIR — kurulum.sh
+#   derleme öncesi servisleri kendisi durdurur ve derlemeye 60dk timeout
+#   koyar (derlemeler uzundur ama donmaz). Tam ekosistem + crm/randevu/...
+#   isteniyorsa doğrudan 'tum' kullanın. 'ana-site' YALNIZ gerçekten hiçbir
+#   alt alan adı istenmeyen taze kurulumlar içindir — tam ekosistem kurulu
+#   sunucuda çalıştırılırsa kurulum.sh'ın guard'ı uyarır (alt alanlar düşer).
+#
 # Veya manuel:
 #   sudo bash deploy/hazirlik.sh              # tüm ekosistem (8 servis)
 #   sudo bash deploy/hazirlik.sh ana-site     # sadece ana site (gnc-inc)

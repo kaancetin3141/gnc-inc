@@ -183,6 +183,14 @@ Swap neredeyse hiç kullanılmaz; site hızlı çalışır. Ana site için bu ma
 **Sonuç:** Çalışır ama swap'a taşan kısım diskten okunur → yoğun kullanımda yavaşlar.
 Bu yüzden t3.micro'da **ana-site modu** önerilir.
 
+> **ÖNEMLİ GÜNCELLEME:** Artık `tum` modu t3.micro'da GÜVENLE çalışır —
+> kurulum.sh derleme öncesi 8 servisi kendisi durdurur (RAM emniyeti) ve
+> derlemeye 60dk timeout koyar. TAM ekosistem kurulu bir sunucuda
+> `ana-site` modunu ÇALIŞTIRMAYIN — CRM dahil tüm alt alan adlarını
+> yayından düşürür (kurulum.sh guard'ı sizi uyarır; bilinçli geçiş:
+> `ana-site --devam`). Bu sunucuda güncelleme her zaman:
+> `sudo bash deploy/kurulum.sh tum` ya da `sudo bash deploy/guncelle.sh`
+
 ### Büyütme yolu (tüm ekosisteme geçiş)
 1. EC2 → Instance → *Actions → Instance settings → Change instance type* →
    **t3.small (2GB)** veya t3.medium (4GB) (durdurup açmak gerekir).
