@@ -178,7 +178,17 @@ prepare_target() { # $1=dir
       --exclude '.git' --exclude 'node_modules' --exclude '.next' --exclude '.next.*' \
       --exclude '.env' --exclude 'db' --exclude 'public/uploads' \
       "$APP"/ "$d"/ >>"$LOG" 2>&1 || return 1
-    ln -sfn "$APP/node_modules" "$d/node_modules"
+
+    # Turbopack, proje dışına işaret eden node_modules SYMLINK'ini reddediyor.
+    # Bu yüzden gerçek dizin gibi görünen hardlink kopya kullanılır (disk maliyeti ~0).
+    rm -rf "$d/node_modules"
+    if ! cp -al "$APP/node_modules" "$d/node_modules" >>"$LOG" 2>&1; then
+      warn "hardlink kopya başarısız — normal kopya deneniyor"
+      cp -a "$APP/node_modules" "$d/node_modules" >>"$LOG" 2>&1 || return 1
+    fi
+    # Build sırasında .env gerekebilir (NEXT_PUBLIC_* / DATABASE_URL)
+    [[ -f "$APP/.env" ]] && cp -a "$APP/.env" "$d/.env"
+
     mkdir -p "$APP/public/uploads"
     if [[ -d "$d/public" ]]; then
       rm -rf "$d/public/uploads"
@@ -204,6 +214,9 @@ build_target() { # $1=dir
          NEXT_PUBLIC_SERVICES_MODE=production \
          ./node_modules/.bin/next build ) >>"$LOG" 2>&1; then
     err "derleme başarısız — eski derleme geri konuyor"
+    say "---- derleme logunun son satırları ----"
+    tail -n 25 "$LOG" | sed 's/^/    /' >&2
+    say "--------------------------------------"
     rm -rf "$d/.next"; [[ -d "$d/.next.prev" ]] && mv "$d/.next.prev" "$d/.next"
     return 1
   fi
