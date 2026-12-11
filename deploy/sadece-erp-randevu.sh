@@ -1,0 +1,192 @@
+#!/usr/bin/env bash
+# ============================================================
+# sadece-erp-randevu.sh — sunucuyu "ERP + Randevu" moduna alır
+# ------------------------------------------------------------
+# t3.micro (1 GB) üzerinde 8 servis birlikte çalışırken RAM/derleme
+# sıkışıyor. Bu mod YALNIZCA şunları ayakta tutar:
+#     · gnc-erp  → CRM       :3001  (crm.gncinc.online)
+#     · randevu  → Randevu   :3002  (randevu.gncinc.online)
+# Kalan servisleri pm2'den siler, ecosystem dosyasını filtreler,
+# otomatik dağıtımı bu iki repoyla sınırlar ve randevu deposunu onarır.
+#
+# Kullanım:
+#   sudo bash sadece-erp-randevu.sh             # modu kur
+#   sudo bash sadece-erp-randevu.sh --durum     # sadece durum göster
+#   sudo bash sadece-erp-randevu.sh --geri-al   # tüm servisleri geri getir
+# ============================================================
+set -uo pipefail
+
+BASE=/opt/gnc
+ECO="$BASE/ecosystem.config.cjs"
+BACKUP="$BASE/ecosystem.config.cjs.yedek"
+KAPSAM=/etc/gnc/kapsam
+OTO=/usr/local/bin/gnc-oto-guncelle
+KEEP="gnc-erp randevu"
+ALL="gnc-inc gnc-erp randevu kaloriai fruitstorm cubiq petguardian gridpop"
+MODE="${1:-kur}"
+
+say()  { printf '%s\n' "$*"; }
+ok()   { printf '\033[32m[+] %s\033[0m\n' "$*"; }
+warn() { printf '\033[33m[!] %s\033[0m\n' "$*"; }
+err()  { printf '\033[31m[x] %s\033[0m\n' "$*" >&2; }
+
+is_kept() { case " $KEEP " in *" $1 "*) return 0 ;; esac; return 1; }
+
+durum() {
+  say "== pm2 =="
+  pm2 list 2>/dev/null | sed -n '1,30p' || warn "pm2 yok"
+  say ""
+  say "== sağlık =="
+  printf '  CRM      :3001  %s\n' "$(curl -s -o /dev/null -w '%{http_code}' -m 6 http://127.0.0.1:3001/api/health || echo 000)"
+  printf '  Randevu  :3002  %s\n' "$(curl -s -o /dev/null -w '%{http_code}' -m 6 http://127.0.0.1:3002/healthz || echo 000)"
+  if [[ -f "$KAPSAM" ]]; then say ""; say "kapsam: $(cat "$KAPSAM")"; else say ""; say "kapsam: (tam mod)"; fi
+  say ""
+  say "== randevu sürümü =="
+  curl -s -m 8 "http://127.0.0.1:3002/isletme/sik-kuafor" | grep -o 'style.css?v=[a-z0-9]*' | head -1 || true
+  [[ -f /root/gnc-usta-owner.txt ]] && say "usta-berber parolası: /root/gnc-usta-owner.txt" || true
+}
+
+kur() {
+  [[ $EUID -eq 0 ]] || { err "root gerekli: sudo bash $0"; exit 1; }
+  command -v pm2 >/dev/null 2>&1 || { err "pm2 bulunamadı"; exit 1; }
+  [[ -f "$ECO" ]] || { err "$ECO yok — önce deploy/kurulum.sh çalışmış olmalı"; exit 1; }
+
+  say "== 1) ecosystem yalnız ERP + Randevu =="
+  node - "$ECO" "$BACKUP" <<'NODE'
+const fs = require("fs");
+const src = process.argv[2];
+const bak = process.argv[3];
+const c = require(src);
+const keep = new Set(["gnc-erp", "randevu"]);
+const all = c.apps || [];
+const apps = all.filter((a) => keep.has(a.name));
+if (apps.length < 2) {
+  console.error("ecosystem'de eksik süreç: " + apps.map((a) => a.name).join(", "));
+  process.exit(2);
+}
+// Yedek yalnızca TAM yapılandırmadan alınır; ikinci çalıştırma yedeği ezmez.
+if (!fs.existsSync(bak) || all.length > 2) fs.copyFileSync(src, bak);
+fs.writeFileSync(src, "module.exports = " + JSON.stringify({ apps }, null, 2) + ";\n");
+console.log("tutulan: " + apps.map((a) => a.name).join(" "));
+NODE
+  [[ $? -eq 0 ]] || { err "ecosystem filtrelenemedi — değişiklik yapılmadı"; exit 1; }
+  ok "yedek: $BACKUP"
+
+  say "== 2) kapsam dışı pm2 süreçleri kaldırılıyor =="
+  for svc in $ALL; do
+    is_kept "$svc" && continue
+    if pm2 describe "$svc" >/dev/null 2>&1; then
+      pm2 delete "$svc" >/dev/null 2>&1 && ok "$svc durduruldu ve pm2'den silindi" || warn "$svc silinemedi"
+    fi
+  done
+
+  say "== 3) randevu deposu Git main ile eşitleniyor =="
+  local app="$BASE/randevu"
+  if [[ -d "$app/.git" ]]; then
+    cd "$app" || exit 1
+    git remote set-url origin https://github.com/kaancetin3141/randevu.git
+  else
+    if [[ -d "$app" ]]; then
+      mv "$app" "$app.eski.$(date +%s)" && warn "eski randevu dizini yedeklendi"
+    fi
+    git clone -q https://github.com/kaancetin3141/randevu.git "$app" \
+      || { err "randevu klonlanamadı"; exit 1; }
+    cd "$app" || exit 1
+  fi
+  git config --global --add safe.directory "$app" >/dev/null 2>&1 || true
+  git fetch -q origin main && git reset --hard -q origin/main \
+    || { err "randevu güncellenemedi"; exit 1; }
+  [[ -f .env ]] || printf 'CRM_BASE_URL=http://127.0.0.1:3001\nBASE_DOMAIN=gncinc.online\n' >.env
+  ok "randevu $(git rev-parse --short HEAD) · bk-shell: $(grep -c 'bk-shell' views.ts 2>/dev/null || true)"
+
+  say "== 4) süreçler başlatılıyor =="
+  for svc in $KEEP; do
+    pm2 restart "$svc" --update-env >/dev/null 2>&1 \
+      || pm2 start "$ECO" --only "$svc" >/dev/null 2>&1 \
+      || warn "$svc başlatılamadı (pm2 logs $svc)"
+  done
+  pm2 save >/dev/null 2>&1 && ok "pm2 dump kaydedildi (sunucu açılışında yalnız bu ikisi gelir)"
+
+  say "== 5) otomasyon kapsamı =="
+  mkdir -p /etc/gnc
+  printf 'GNC_REPOLAR="gnc-erp randevu"\n' >"$KAPSAM"
+  ok "$KAPSAM yazıldı"
+  if [[ -f "$OTO" ]]; then
+    node - "$OTO" <<'PATCH'
+const fs = require("fs");
+const p = process.argv[2];
+let s = fs.readFileSync(p, "utf8");
+if (s.includes("GNC_REPOLAR")) {
+  console.log("oto-guncelle: yama zaten var");
+  process.exit(0);
+}
+s = s.replace(
+  "set -uo pipefail",
+  "set -uo pipefail\n[ -f /etc/gnc/kapsam ] && . /etc/gnc/kapsam"
+);
+s = s.replace(
+  'for r in "${!RESTART_WITH[@]}"; do',
+  'for r in ${GNC_REPOLAR:-"${!RESTART_WITH[@]}"}; do'
+);
+if (!s.includes("GNC_REPOLAR")) {
+  console.error("oto-guncelle: yama noktası bulunamadı");
+  process.exit(1);
+}
+fs.writeFileSync(p, s);
+console.log("oto-guncelle: yalnız gnc-erp + randevu repoları işlenecek");
+PATCH
+    [[ $? -eq 0 ]] && ok "oto-guncelle kapsamlandı (gnc-erp, randevu)" || warn "oto-guncelle yamalanamadı"
+  else
+    warn "$OTO yok — otomatik dağıtım zaten kurulu değil"
+  fi
+
+  # PetGuardian web cron'u kaldırılmalı: 15 dakikada bir pm2'ye yeniden ekliyor.
+  if crontab -l 2>/dev/null | grep -q 'gnc-pg-web'; then
+    crontab -l 2>/dev/null | grep -v 'gnc-pg-web' | crontab - \
+      && ok "PetGuardian web cron'u kaldırıldı"
+  fi
+
+  say ""
+  say "== 6) doğrulama =="
+  local crm=000 rdv=000
+  for _ in $(seq 1 12); do
+    crm=$(curl -s -o /dev/null -w '%{http_code}' -m 6 http://127.0.0.1:3001/api/health || echo 000)
+    rdv=$(curl -s -o /dev/null -w '%{http_code}' -m 6 http://127.0.0.1:3002/healthz || echo 000)
+    [[ "$crm" == 200 && "$rdv" == 200 ]] && break
+    sleep 2
+  done
+  [[ "$crm" == 200 ]] && ok "CRM      :3001 → 200" || err "CRM      :3001 → $crm (pm2 logs gnc-erp --lines 40)"
+  [[ "$rdv" == 200 ]] && ok "Randevu  :3002 → 200" || err "Randevu  :3002 → $rdv (pm2 logs randevu --lines 40)"
+  say ""
+  say "https://crm.gncinc.online · https://randevu.gncinc.online"
+  say "Kapalı: gncinc.online, kaloriai, fruitstorm, cubiq, petguardian, gridpop"
+  say "Geri almak için: sudo bash $0 --geri-al"
+}
+
+geri_al() {
+  [[ $EUID -eq 0 ]] || { err "root gerekli: sudo bash $0"; exit 1; }
+  say "== ecosystem geri yükleniyor =="
+  if [[ -f "$BACKUP" ]]; then
+    cp -a "$BACKUP" "$ECO" && ok "ecosystem eski haline döndü"
+  else
+    warn "$BACKUP yok — tüm süreçleri kurulum.sh yeniden tanımlamalı"
+  fi
+  rm -f "$KAPSAM" && ok "kapsam sınırı kaldırıldı"
+  if [[ -f "$BASE/gnc-inc/deploy/oto-guncelle.sh" ]]; then
+    install -m 755 "$BASE/gnc-inc/deploy/oto-guncelle.sh" "$OTO" \
+      && ok "oto-guncelle tam sürümle değiştirildi"
+  fi
+  if [[ -f "$ECO" ]]; then
+    pm2 start "$ECO" >/dev/null 2>&1 && ok "pm2 süreçleri başlatıldı"
+    pm2 save >/dev/null 2>&1
+  fi
+  say "PetGuardian web yayını için: sudo bash $BASE/petguardian/deploy/petguardian-web-kur.sh"
+  durum
+}
+
+case "$MODE" in
+  --durum|-d) durum ;;
+  --geri-al|-g) geri_al ;;
+  kur) kur; say ""; durum ;;
+  *) err "bilinmeyen mod: $MODE (kur | --durum | --geri-al)"; exit 2 ;;
+esac
