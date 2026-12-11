@@ -32,6 +32,39 @@ err()  { printf '\033[31m[x] %s\033[0m\n' "$*" >&2; }
 
 is_kept() { case " $KEEP " in *" $1 "*) return 0 ;; esac; return 1; }
 
+# ERP'nin randevu hatırlatma cron'u (mini-services/appointment-reminders, :3011).
+# Ayrı pm2 süreci olarak çalışır; CRON_SECRET iki tarafta aynı olmalı.
+setup_reminders() {
+  local erp="$BASE/gnc-erp" svc="$BASE/gnc-erp/mini-services/appointment-reminders"
+  local bun secret
+  bun="$(command -v bun || echo /root/.bun/bin/bun)"
+  if [[ ! -f "$svc/index.ts" ]]; then
+    warn "hatırlatma servisi kaynağı yok ($svc) — atlandı"
+    return 0
+  fi
+  secret=$(sed -n 's/^CRON_SECRET=//p' "$erp/.env" 2>/dev/null | head -1 | tr -d '"')
+  if [[ -z "$secret" ]]; then
+    secret=$(openssl rand -hex 24)
+    printf '\n# randevu hatırlatma servisi (mini-services) ile paylaşılır\nCRON_SECRET=%s\n' "$secret" >>"$erp/.env"
+    ok "ERP .env içine CRON_SECRET eklendi"
+  fi
+  printf 'APP_URL=http://127.0.0.1:3001\nCRON_SECRET=%s\n' "$secret" >"$svc/.env"
+  chmod 600 "$svc/.env"
+  cat >"$svc/ecosystem.cjs" <<EOF
+module.exports = { apps: [{
+  name: "randevu-hatirlatma", cwd: "$svc", script: "$bun", args: "index.ts",
+  interpreter: "none", max_memory_restart: "120M",
+  env: { NODE_ENV: "production" },
+}]};
+EOF
+  pm2 delete randevu-hatirlatma >/dev/null 2>&1 || true
+  if pm2 start "$svc/ecosystem.cjs" >/dev/null 2>&1; then
+    ok "randevu-hatirlatma :3011 başlatıldı (30 dk'da bir onay/hatırlatma e-postası)"
+  else
+    warn "randevu-hatirlatma başlatılamadı — pm2 logs randevu-hatirlatma"
+  fi
+}
+
 durum() {
   say "== pm2 =="
   pm2 list 2>/dev/null | sed -n '1,30p' || warn "pm2 yok"
@@ -39,6 +72,7 @@ durum() {
   say "== sağlık =="
   printf '  CRM      :3001  %s\n' "$(curl -s -o /dev/null -w '%{http_code}' -m 6 http://127.0.0.1:3001/api/health || echo 000)"
   printf '  Randevu  :3002  %s\n' "$(curl -s -o /dev/null -w '%{http_code}' -m 6 http://127.0.0.1:3002/healthz || echo 000)"
+  printf '  Hatırlatma :3011 %s\n' "$(curl -s -o /dev/null -w '%{http_code}' -m 6 http://127.0.0.1:3011/health || echo 000)"
   if [[ -f "$KAPSAM" ]]; then say ""; say "kapsam: $(cat "$KAPSAM")"; else say ""; say "kapsam: (tam mod)"; fi
   say ""
   say "== randevu sürümü =="
@@ -105,7 +139,8 @@ NODE
       || pm2 start "$ECO" --only "$svc" >/dev/null 2>&1 \
       || warn "$svc başlatılamadı (pm2 logs $svc)"
   done
-  pm2 save >/dev/null 2>&1 && ok "pm2 dump kaydedildi (sunucu açılışında yalnız bu ikisi gelir)"
+  setup_reminders
+  pm2 save >/dev/null 2>&1 && ok "pm2 dump kaydedildi (sunucu açılışında yalnız ERP + Randevu + hatırlatma gelir)"
 
   say "== 5) otomasyon kapsamı =="
   mkdir -p /etc/gnc
@@ -178,6 +213,7 @@ geri_al() {
   fi
   if [[ -f "$ECO" ]]; then
     pm2 start "$ECO" >/dev/null 2>&1 && ok "pm2 süreçleri başlatıldı"
+    setup_reminders
     pm2 save >/dev/null 2>&1
   fi
   say "PetGuardian web yayını için: sudo bash $BASE/petguardian/deploy/petguardian-web-kur.sh"
