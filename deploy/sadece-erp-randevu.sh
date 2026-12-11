@@ -175,10 +175,15 @@ PATCH
     warn "$OTO yok — otomatik dağıtım zaten kurulu değil"
   fi
 
-  # PetGuardian web cron'u kaldırılmalı: 15 dakikada bir pm2'ye yeniden ekliyor.
-  if crontab -l 2>/dev/null | grep -q 'gnc-pg-web'; then
-    crontab -l 2>/dev/null | grep -v 'gnc-pg-web' | crontab - \
-      && ok "PetGuardian web cron'u kaldırıldı"
+  # Kapsam dışı uygulamaların cron'ları: PetGuardian web (pm2'ye geri ekler)
+  # ve KaloriAI push (kapalı uygulamaya istek atar).
+  local before after
+  before="$(crontab -l 2>/dev/null || true)"
+  after="$(printf '%s\n' "$before" | grep -vE 'gnc-pg-web|gnc-kaloriai-push' || true)"
+  if [[ "$before" != "$after" ]]; then
+    printf '%s\n' "$after" | crontab - \
+      && ok "kapsam dışı cron'lar kaldırıldı (petguardian web, kaloriai push)" \
+      || warn "crontab güncellenemedi"
   fi
 
   say ""
