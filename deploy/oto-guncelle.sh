@@ -90,6 +90,18 @@ fi
 UPDATED=()
 for r in "${!RESTART_WITH[@]}"; do
   d="$BASE_DIR/$r"
+  # Depo yoksa sessizce atlamak, siteyi sonsuza kadar eski sürümde bırakıyordu
+  # (randevu'nun canlıda 2 sürüm geride kalması bu yüzdendi). randevu yeniden
+  # klonlanır; .env yoksa varsayılanı yazılır (parola/ayar içermez).
+  if [[ "$r" == "randevu" && ! -d "$d/.git" ]]; then
+    warn "$r: git deposu yok — yeniden klonlanıyor"
+    if [[ -d "$d" && -n "$(ls -A "$d" 2>/dev/null)" ]]; then
+      mv "$d" "$d.eski.$(date +%s)" || { err "$r: eski dizin taşınamadı"; continue; }
+    fi
+    git clone -q https://github.com/kaancetin3141/randevu.git "$d" \
+      || { err "$r: klonlanamadı"; continue; }
+    [[ -f "$d/.env" ]] || printf 'CRM_BASE_URL=http://127.0.0.1:3001\nBASE_DOMAIN=gncinc.online\n' >"$d/.env"
+  fi
   [[ -d "$d/.git" ]] || continue
   if ! git -C "$d" fetch origin main --quiet 2>/dev/null; then
     warn "$r: fetch başarısız (ağ?) — bu tur atlanıyor"
