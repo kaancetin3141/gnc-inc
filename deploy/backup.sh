@@ -27,6 +27,19 @@ if [[ -d /opt/gnc/gnc-erp/db ]]; then
     && info "  gnc-erp SQLite → $DEST/gnc-erp-sqlite.tar.gz ($(du -h "$DEST/gnc-erp-sqlite.tar.gz" | cut -f1))"
 fi
 
+# Yeni uygulamaların SQLite veritabanları (ikimiz/usta-berber).
+# sqlite3 .backup = uygulama açıkken bile tutarlı kopya; yoksa düz kopya.
+for f in /opt/gnc/ikimiz/db/ikimiz.db /opt/gnc/usta-berber/prisma/dev.db; do
+  [[ -f "$f" ]] || continue
+  name=$(basename "$f")
+  if command -v sqlite3 >/dev/null 2>&1; then
+    sqlite3 "$f" ".backup '$DEST/$name'" \
+      && info "  $f → $DEST/$name ($(du -h "$DEST/$name" | cut -f1))"
+  else
+    cp -a "$f" "$DEST/$name" && info "  $f → $DEST/$name (cp)"
+  fi
+done
+
 # Kullanıcı yüklemeleri (ERP faturaları, oyun temaları vs.)
 for dir in /opt/gnc/gnc-erp/public/uploads /opt/gnc/kaloriai/public/uploads; do
   [[ -d "$dir" ]] && tar -czf "$DEST/$(basename "$(dirname "$dir")")-uploads.tar.gz" -C "$dir" . \
