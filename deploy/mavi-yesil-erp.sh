@@ -40,6 +40,7 @@ MODE=update
 for a in "$@"; do
   case "$a" in
     --kur) MODE=kur ;;
+    --uygula) MODE=uygula ;;
     --durum) MODE=durum ;;
     --geri-al) MODE=geri ;;
     --oto) MODE=oto ;;
@@ -243,17 +244,48 @@ build_target() { # $1=dir
 
 start_slot() { # $1=dir $2=name $3=port
   local d="$1" name="$2" port="$3"
-  local eco="$SLOTS/$name.ecosystem.cjs"
-  cat >"$eco" <<EOF
-module.exports = { apps: [{
-  name: "$name", cwd: "$d", script: "$NODE_BIN",
-  args: ".next/standalone/server.js", interpreter: "none",
-  max_memory_restart: "400M",
-  env: { NODE_ENV: "production", PORT: "$port", HOSTNAME: "127.0.0.1", TZ: "Europe/Istanbul", DATABASE_URL: "$DBURL" },
-}]};
-EOF
-  pm2 delete "$name" >/dev/null 2>&1 || true
-  pm2 start "$eco" >>"$LOG" 2>&1 || { err "$name başlatılamadı"; return 1; }
+  # NOT: `pm2 start <ecosystem.cjs>` bazı pm2 sürümlerinde config'i script gibi
+  # çalıştırıyor (ad = dosya adı). Bu yüzden doğrudan server.js başlatılır.
+  (
+    cd "$d" || exit 1
+    export NODE_ENV=production PORT="$port" HOSTNAME=127.0.0.1 TZ=Europe/Istanbul DATABASE_URL="$DBURL"
+    pm2 delete "$name" >/dev/null 2>&1 || true
+    pm2 delete "$name.ecosystem" >/dev/null 2>&1 || true
+    pm2 start .next/standalone/server.js --name "$name" --cwd "$d" --update-env
+  ) >>"$LOG" 2>&1 || { err "$name başlatılamadı"; return 1; }
+  return 0
+}
+
+# ---------------------------------------------------------------- geçiş
+switch_to() { # $1=dir $2=name $3=port $4=slot
+  local d="$1" name="$2" port="$3" slot="$4"
+  say "== yeni slot başlatılıyor (:$port) =="
+  start_slot "$d" "$name" "$port" || return 1
+  if ! wait_health "$port"; then
+    err "yeni slot sağlık kontrolünü geçemedi — geçiş YAPILMADI"
+    pm2 logs "$name" --lines 30 --nostream 2>/dev/null | tail -30 || true
+    pm2 delete "$name" >/dev/null 2>&1 || true
+    return 1
+  fi
+  ok "yeni slot hazır: :$port → 200"
+
+  say "== nginx geçişi (graceful) =="
+  if ! nginx_set_port "$port"; then
+    err "nginx geçişi başarısız — yeni slot kapatılıyor"
+    pm2 delete "$name" >/dev/null 2>&1 || true
+    return 1
+  fi
+  ok "trafik :$port üzerinde"
+
+  if [[ "$ACTIVE_NAME" != "$name" ]] && pm2 describe "$ACTIVE_NAME" >/dev/null 2>&1; then
+    pm2 delete "$ACTIVE_NAME" >/dev/null 2>&1 || true
+    ok "eski slot durduruldu: $ACTIVE_NAME"
+  fi
+
+  printf '%s %s %s\n' "$ACTIVE_SLOT" "$ACTIVE_NAME" "$ACTIVE_PORT" >"$STATE_PREV"
+  printf '%s %s %s\n' "$slot" "$name" "$port" >"$STATE"
+  pm2 save >/dev/null 2>&1 || true
+  ok "yayında: $slot ($name :$port)"
   return 0
 }
 
@@ -295,37 +327,35 @@ do_update() {
     exit 1
   fi
 
-  say "== yeni slot başlatılıyor (:$T_PORT) =="
-  start_slot "$T_DIR" "$T_NAME" "$T_PORT" || exit 1
-  if ! wait_health "$T_PORT"; then
-    err "yeni slot sağlık kontrolünü geçemedi — geçiş YAPILMADI"
-    pm2 logs "$T_NAME" --lines 30 --nostream 2>/dev/null | tail -30 || true
-    pm2 delete "$T_NAME" >/dev/null 2>&1 || true
-    log "health FAIL $AFTER"
+  say "== yayına alınıyor =="
+  if ! switch_to "$T_DIR" "$T_NAME" "$T_PORT" "$T_SLOT"; then
+    log "switch FAIL $AFTER"
     exit 1
   fi
-  ok "yeni slot hazır: :$T_PORT → 200"
-
-  say "== nginx geçişi (graceful) =="
-  if ! nginx_set_port "$T_PORT"; then
-    err "nginx geçişi başarısız — yeni slot kapatılıyor"
-    pm2 delete "$T_NAME" >/dev/null 2>&1 || true
-    exit 1
-  fi
-  ok "trafik :$T_PORT üzerinde"
-
-  # eski slotu durdur
-  if [[ "$ACTIVE_NAME" != "$T_NAME" ]] && pm2 describe "$ACTIVE_NAME" >/dev/null 2>&1; then
-    pm2 delete "$ACTIVE_NAME" >/dev/null 2>&1 || true
-    ok "eski slot durduruldu: $ACTIVE_NAME"
-  fi
-
-  printf 'blue %s %s\n' "$BLUE_NAME" "$BLUE_PORT" >"$STATE_PREV"
-  [[ "$ACTIVE_SLOT" == "green" ]] && printf 'green %s %s\n' "$GREEN_NAME" "$GREEN_PORT" >"$STATE_PREV"
-  printf '%s %s %s\n' "$T_SLOT" "$T_NAME" "$T_PORT" >"$STATE"
-  pm2 save >/dev/null 2>&1 || true
-  ok "yayında: $T_SLOT ($T_NAME :$T_PORT)"
   log "deploy OK $AFTER -> $T_SLOT"
+}
+
+# ---------------------------------------------------------------- hazır derlemeyi yayına al
+uygula() {
+  slot_read
+  [[ -n "${ACTIVE_SLOT:-}" ]] || { err "kurulum yok — önce: sudo bash $0 --kur"; exit 1; }
+  if [[ "$ACTIVE_SLOT" == "blue" ]]; then
+    T_SLOT=green; T_NAME="$GREEN_NAME"; T_PORT="$GREEN_PORT"; T_DIR="$GREEN"
+  else
+    T_SLOT=blue; T_NAME="$BLUE_NAME"; T_PORT="$BLUE_PORT"; T_DIR="$APP"
+  fi
+  [[ -f "$T_DIR/.next/BUILD_ID" && -f "$T_DIR/.next/standalone/server.js" ]] \
+    || { err "hazır derleme yok ($T_DIR) — önce normal güncelleme çalıştır"; exit 1; }
+
+  exec 9>"$LOCK"
+  flock -w 1800 9 || { err "kilit alınamadı"; exit 1; }
+
+  say "== hazır derleme yayına alınıyor: $T_SLOT =="
+  if ! switch_to "$T_DIR" "$T_NAME" "$T_PORT" "$T_SLOT"; then
+    log "publish FAIL $T_SLOT"
+    exit 1
+  fi
+  log "publish OK $T_SLOT"
 }
 
 # ---------------------------------------------------------------- geri al
@@ -359,6 +389,7 @@ case "$MODE" in
   kur) kur; say ""; durum ;;
   durum) durum ;;
   geri) geri ;;
+  uygula) uygula; say ""; durum ;;
   oto)
     # yalnızca origin/main ilerlemişse çalış
     [[ -f "$STATE" ]] || exit 0
