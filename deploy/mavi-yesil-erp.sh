@@ -131,21 +131,26 @@ kur() {
     exit 1
   fi
 
-  nginx_set_port "$BLUE_PORT" || { err "nginx yapılandırılamadı"; exit 1; }
-  ok "upstream → 127.0.0.1:${BLUE_PORT}"
+  # Kurulum tekrar çalıştırılırsa AKTİF slotu bozma: state varsa onun portunu yaz.
+  if [[ -f "$STATE" ]]; then
+    slot_read
+    if [[ -n "${ACTIVE_PORT:-}" ]]; then
+      nginx_set_port "$ACTIVE_PORT" || { err "nginx yapılandırılamadı"; exit 1; }
+      ok "upstream → 127.0.0.1:${ACTIVE_PORT} (aktif slot: ${ACTIVE_SLOT})"
+    fi
+  else
+    nginx_set_port "$BLUE_PORT" || { err "nginx yapılandırılamadı"; exit 1; }
+    ok "upstream → 127.0.0.1:${BLUE_PORT}"
+    printf 'blue %s %s\n' "$BLUE_NAME" "$BLUE_PORT" >"$STATE"
+  fi
 
   mkdir -p "$SLOTS"
-  [[ -f "$STATE" ]] || printf 'blue %s %s\n' "$BLUE_NAME" "$BLUE_PORT" >"$STATE"
 
-  # cron (otomatik güncelleme, oto-guncelle'den bağımsız)
+  # cron (otomatik güncelleme, oto-guncelle'den bağımsız) — her zaman tazelenir
   local me; me="$(readlink -f "$0")"
-  if ! crontab -l 2>/dev/null | grep -q 'gnc-erp-bg'; then
-    ( crontab -l 2>/dev/null; \
-      echo "*/10 * * * * /bin/bash $me --oto >> /var/log/gnc/erp-bg.log 2>&1 # gnc-erp-bg" ) | crontab - \
-      && ok "cron kuruldu (10 dk'da bir otomatik kontrol)" || warn "cron kurulamadı"
-  else
-    say "[=] cron zaten kurulu"
-  fi
+  ( crontab -l 2>/dev/null | grep -v 'gnc-erp-bg'; \
+    echo "3-59/10 * * * * /bin/bash $me --oto >> /var/log/gnc/erp-bg.log 2>&1 # gnc-erp-bg" ) | crontab - \
+    && ok "cron tazelendi (:03, :13, :23 …)" || warn "cron kurulamadı"
   say ""
   ok "kurulum tamam. Güncelleme: sudo bash $me"
 }

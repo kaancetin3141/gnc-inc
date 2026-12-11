@@ -79,8 +79,10 @@ done
 # --- Kilidi al — başka bir oto-guncelle koşuyorsa sessiz çık; bekci de bu
 # --- kilidi görür ve dağıtım sırasında müdahale etmez.
 exec 9>"$LOCK_FILE"
-if ! flock -n 9; then
-  log "Başka bir dağıtım sürüyor — çıkılıyor."
+# bekci (5 dk) ile aynı dakikaya denk geliyoruz; kısa süreli kilit için bekle.
+# 2 dakikadan uzun sürerse gerçek bir derleme vardır, bu turu atla.
+if ! flock -w 120 9; then
+  log "Kilit 2 dk içinde alınamadı — süren derleme var, bu tur atlanıyor."
   exit 0
 fi
 
