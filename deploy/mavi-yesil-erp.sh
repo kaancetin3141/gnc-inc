@@ -89,6 +89,23 @@ nginx_set_port() { # $1=port
 upstream gnc_erp_upstream {
     server 127.0.0.1:${port};
 }
+
+# Sabit iç köprü: randevu ve diğer iç servisler buraya bağlanır.
+# Slot (3001/3012) değişse de adres 3100 sabit kalır.
+server {
+    listen 127.0.0.1:3100;
+    server_name _;
+    client_max_body_size 8m;
+    location / {
+        proxy_pass http://gnc_erp_upstream;
+        proxy_http_version 1.1;
+        proxy_set_header Host \$host;
+        proxy_set_header X-Real-IP \$remote_addr;
+        proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto http;
+        proxy_read_timeout 60s;
+    }
+}
 EOF
   mv "$tmp" "$NGX_UP"
   if ! nginx -t >>"$LOG" 2>&1; then
