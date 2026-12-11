@@ -25,6 +25,17 @@ SERVICES=(gnc-inc gnc-erp randevu kaloriai fruitstorm cubiq petguardian gridpop)
 declare -A PORTS=([gnc-inc]=3000 [gnc-erp]=3001 [randevu]=3002 [kaloriai]=3003
                   [fruitstorm]=3004 [cubiq]=3005 [petguardian]=3006 [gridpop]=3007)
 
+# Mavi-yeşil ERP: aktif slotu state'ten öğren (ad + port)
+BG_STATE=/var/lib/gnc/erp-slot
+if [[ -f "$BG_STATE" ]]; then
+  read -r _bg_slot _bg_name _bg_port <"$BG_STATE" || true
+  if [[ -n "${_bg_name:-}" && -n "${_bg_port:-}" ]]; then
+    SERVICES=($(printf '%s\n' "${SERVICES[@]}" | grep -vx -e gnc-erp -e gnc-erp-green || true))
+    SERVICES+=("$_bg_name")
+    PORTS[$_bg_name]="$_bg_port"
+  fi
+fi
+
 info()  { echo -e "\033[0;32m[+]\033[0m $*"; }
 warn()  { echo -e "\033[0;33m[!]\033[0m $*"; }
 err()   { echo -e "\033[0;31m[x]\033[0m $*" >&2; }
@@ -43,11 +54,27 @@ gnc_services() {
   local out
   out="$(node -e 'try{const c=require("'$BASE_DIR'/ecosystem.config.cjs");
     (c.apps||[]).forEach(a=>console.log(a.name))}catch{}' 2>/dev/null || true)"
-  if [[ -n "$out" ]]; then printf '%s\n' "$out"; else printf '%s\n' "${SERVICES[@]}"; fi
+  if [[ -n "$out" ]]; then
+    if [[ -f "$BG_STATE" ]]; then
+      local n
+      n=$(awk '{print $2}' "$BG_STATE")
+      out=$(printf '%s\n' "$out" | grep -vx -e gnc-erp -e gnc-erp-green || true)
+      [[ -n "$n" ]] && out="${out}"$'\n'"${n}"
+    fi
+    printf '%s\n' "$out"
+  else
+    printf '%s\n' "${SERVICES[@]}"
+  fi
 }
 
 case "$CMD" in
   baslat)
+    if [[ -f "$BG_STATE" ]]; then
+      err "Mavi-yeşil ERP modu etkin — ecosystem'deki eski gnc-erp tanımı başlatılmaz."
+      err "ERP için: sudo /usr/local/bin/gnc-erp-mavi-yesil --durum"
+      err "Diğer servisler için: sudo bash $0 yeniden"
+      exit 1
+    fi
     info "Tüm GNC servisleri başlatılıyor…"
     pm2 start "$BASE_DIR/ecosystem.config.cjs" --update-env >/dev/null
     pm2 save >/dev/null

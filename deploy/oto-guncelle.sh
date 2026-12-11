@@ -79,8 +79,10 @@ done
 # --- Kilidi al — başka bir oto-guncelle koşuyorsa sessiz çık; bekci de bu
 # --- kilidi görür ve dağıtım sırasında müdahale etmez.
 exec 9>"$LOCK_FILE"
-if ! flock -n 9; then
-  log "Başka bir dağıtım sürüyor — çıkılıyor."
+# bekci (5 dk) ile aynı dakikaya denk geliyoruz; kısa süreli kilit için bekle.
+# 2 dakikadan uzun sürerse gerçek bir derleme vardır, bu turu atla.
+if ! flock -w 120 9; then
+  log "Kilit 2 dk içinde alınamadı — süren derleme var, bu tur atlanıyor."
   exit 0
 fi
 
@@ -90,6 +92,18 @@ fi
 UPDATED=()
 for r in "${!RESTART_WITH[@]}"; do
   d="$BASE_DIR/$r"
+  # Depo yoksa sessizce atlamak, siteyi sonsuza kadar eski sürümde bırakıyordu
+  # (randevu'nun canlıda 2 sürüm geride kalması bu yüzdendi). randevu yeniden
+  # klonlanır; .env yoksa varsayılanı yazılır (parola/ayar içermez).
+  if [[ "$r" == "randevu" && ! -d "$d/.git" ]]; then
+    warn "$r: git deposu yok — yeniden klonlanıyor"
+    if [[ -d "$d" && -n "$(ls -A "$d" 2>/dev/null)" ]]; then
+      mv "$d" "$d.eski.$(date +%s)" || { err "$r: eski dizin taşınamadı"; continue; }
+    fi
+    git clone -q https://github.com/kaancetin3141/randevu.git "$d" \
+      || { err "$r: klonlanamadı"; continue; }
+    [[ -f "$d/.env" ]] || printf 'CRM_BASE_URL=http://127.0.0.1:3001\nBASE_DOMAIN=gncinc.online\n' >"$d/.env"
+  fi
   [[ -d "$d/.git" ]] || continue
   if ! git -C "$d" fetch origin main --quiet 2>/dev/null; then
     warn "$r: fetch başarısız (ağ?) — bu tur atlanıyor"
@@ -106,6 +120,22 @@ if [[ ${#UPDATED[@]} -eq 0 ]]; then
   exit 0   # sessiz — log şişirmesin
 fi
 log "Güncellenecek depolar: ${UPDATED[*]}"
+
+# Mavi-yeşil ERP modu: gnc-erp artık oto-guncelle tarafından derlenmez
+# (kesintisiz yayını /usr/local/bin/gnc-erp-mavi-yesil cron'u yapar).
+if [[ -f /var/lib/gnc/erp-slot ]]; then
+  _new_updated=()
+  for _r in "${UPDATED[@]:-}"; do
+    [[ "$_r" == "gnc-erp" ]] && continue
+    [[ -n "$_r" ]] && _new_updated+=("$_r")
+  done
+  if [[ ${#_new_updated[@]} -ne ${#UPDATED[@]} ]]; then
+    warn "gnc-erp mavi-yeşil ile yönetiliyor — oto-guncelle bu repoyu atladı"
+  fi
+  UPDATED=()
+  for _r in "${_new_updated[@]:-}"; do [[ -n "$_r" ]] && UPDATED+=("$_r"); done
+  if [[ ${#UPDATED[@]} -eq 0 ]]; then exit 0; fi
+fi
 
 TOTAL_MB=$(awk '/MemTotal/ {printf "%d", $2/1024}' /proc/meminfo)
 BUILD_MEM=2048; [[ $TOTAL_MB -le 2048 ]] && BUILD_MEM=1024

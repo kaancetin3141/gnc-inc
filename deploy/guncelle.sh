@@ -65,6 +65,19 @@ if [[ -n "$ONLY" ]]; then
   info "Tek servis modu: $ONLY"
 fi
 
+# Mavi-yeşil ERP modu: gnc-erp bu scriptle derlenmez/durdurulmaz.
+# Kesintisiz yayın için: sudo /usr/local/bin/gnc-erp-mavi-yesil
+if [[ -f /var/lib/gnc/erp-slot ]]; then
+  REPOS=($(printf '%s\n' "${REPOS[@]:-}" | grep -vx gnc-erp || true))
+  BUILD_REPOS=($(printf '%s\n' "${BUILD_REPOS[@]:-}" | grep -vx gnc-erp || true))
+  PRISMA_REPOS=($(printf '%s\n' "${PRISMA_REPOS[@]:-}" | grep -vx gnc-erp || true))
+  warn "gnc-erp mavi-yeşil ile yönetiliyor — bu turda atlandı"
+  if [[ ${#REPOS[@]} -eq 0 ]]; then
+    info "Güncellenecek başka servis yok. ERP için: sudo /usr/local/bin/gnc-erp-mavi-yesil"
+    exit 0
+  fi
+fi
+
 info "GNC güncelleme başladı — $(date)"
 
 # ----------------------------------------------------------------------------

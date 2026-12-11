@@ -242,7 +242,7 @@ ERPEOF
   info "gnc-erp/.env → SQLite (db/gnc-erp.db) olarak yazıldı"
   # --- randevu (3002) — kendi DB'si yok, ERP API'sine bağlanır ---
   [[ -f "$BASE_DIR/randevu/.env" ]] || cat > "$BASE_DIR/randevu/.env" <<EOF
-CRM_BASE_URL=http://127.0.0.1:3001
+CRM_BASE_URL=http://127.0.0.1:3100
 BASE_DOMAIN=$DOMAIN
 EOF
   # --- kaloriai (3003) ---
@@ -441,7 +441,7 @@ module.exports = {
     { name: "gnc-erp",     cwd: "$BASE_DIR/gnc-erp",     script: "$NODE_BIN", args: ".next/standalone/server.js", interpreter: "none", max_memory_restart: "400M",
       env: { NODE_ENV: "production", PORT: "3001", HOSTNAME: "127.0.0.1", TZ: "Europe/Istanbul", DATABASE_URL: "file:/opt/gnc/gnc-erp/db/gnc-erp.db" } },
     { name: "randevu",     cwd: "$BASE_DIR/randevu",     script: "$BUN_BIN", args: "index.ts", interpreter: "none", max_memory_restart: "150M",
-      env: { NODE_ENV: "production", CRM_BASE_URL: "http://127.0.0.1:3001", BASE_DOMAIN: "$DOMAIN" } },
+      env: { NODE_ENV: "production", CRM_BASE_URL: "http://127.0.0.1:3100", BASE_DOMAIN: "$DOMAIN" } },
     { name: "kaloriai",    cwd: "$BASE_DIR/kaloriai",    script: "$NODE_BIN", args: ".next/standalone/server.js", interpreter: "none", max_memory_restart: "400M",
       env: { NODE_ENV: "production", PORT: "3003", HOSTNAME: "127.0.0.1", DATABASE_URL: "$(PGURL kaloriai_user "${PASS[kaloriai]}" kaloriai)" } },
     { name: "fruitstorm",  cwd: "$BASE_DIR/fruitstorm",  script: "$NODE_BIN", args: ".next/standalone/server.js", interpreter: "none", max_memory_restart: "350M",
@@ -493,6 +493,33 @@ else
 fi
 ln -sf /etc/nginx/sites-available/000-gncinc.online.conf /etc/nginx/sites-enabled/
 rm -f /etc/nginx/sites-enabled/default
+
+# ERP iç köprüsü: randevu ve iç servisler 127.0.0.1:3100 kullanır.
+# Mavi-yeşil (mavi-yesil-erp.sh) bu dosyayı yönetir; yoksa 3001'e köprü kurulur.
+# Böylece ERP slotu (3001/3012) değişse de iç adres sabit kalır.
+if [[ ! -f /etc/nginx/conf.d/gnc-erp-upstream.conf ]]; then
+  cat > /etc/nginx/conf.d/gnc-erp-upstream.conf <<'NGXEOF'
+# GNC ERP iç köprüsü — mavi-yesil-erp.sh tarafından yönetilebilir
+upstream gnc_erp_upstream {
+    server 127.0.0.1:3001;
+}
+server {
+    listen 127.0.0.1:3100;
+    server_name _;
+    client_max_body_size 8m;
+    location / {
+        proxy_pass http://gnc_erp_upstream;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto http;
+        proxy_read_timeout 60s;
+    }
+}
+NGXEOF
+  info "ERP iç köprüsü yazıldı: 127.0.0.1:3100 → :3001"
+fi
 
 # Başka conf dosyalarındaki (eski kişisel site vb.) BİZİM alan adlarımızın server
 # bloklarını cerrahi temizlik: yalnızca o bloklar çıkar, dosyanın diğer blokları
