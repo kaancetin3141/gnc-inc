@@ -119,6 +119,22 @@ if [[ ${#UPDATED[@]} -eq 0 ]]; then
 fi
 log "Güncellenecek depolar: ${UPDATED[*]}"
 
+# Mavi-yeşil ERP modu: gnc-erp artık oto-guncelle tarafından derlenmez
+# (kesintisiz yayını /usr/local/bin/gnc-erp-mavi-yesil cron'u yapar).
+if [[ -f /var/lib/gnc/erp-slot ]]; then
+  _new_updated=()
+  for _r in "${UPDATED[@]:-}"; do
+    [[ "$_r" == "gnc-erp" ]] && continue
+    [[ -n "$_r" ]] && _new_updated+=("$_r")
+  done
+  if [[ ${#_new_updated[@]} -ne ${#UPDATED[@]} ]]; then
+    warn "gnc-erp mavi-yeşil ile yönetiliyor — oto-guncelle bu repoyu atladı"
+  fi
+  UPDATED=()
+  for _r in "${_new_updated[@]:-}"; do [[ -n "$_r" ]] && UPDATED+=("$_r"); done
+  if [[ ${#UPDATED[@]} -eq 0 ]]; then exit 0; fi
+fi
+
 TOTAL_MB=$(awk '/MemTotal/ {printf "%d", $2/1024}' /proc/meminfo)
 BUILD_MEM=2048; [[ $TOTAL_MB -le 2048 ]] && BUILD_MEM=1024
 # 1GB'in altinda heap'i kucult: swap'a daha az tasar, OOM riski duser
