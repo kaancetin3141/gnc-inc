@@ -18,12 +18,13 @@
 set -euo pipefail
 
 BASE_DIR="/opt/gnc"
-SERVICES=(gnc-inc gnc-erp randevu kaloriai fruitstorm cubiq petguardian gridpop)
+SERVICES=(gnc-inc gnc-erp randevu kaloriai fruitstorm cubiq petguardian gridpop randevu-hatirlatma)
 # declare -A ZORUNLU: yoksa bash bunu sıralı dizi sanır, [gnc-inc] alt indisini
 # ARİTMETİK ifade olarak çözer (gnc − inc değişkenleri) → set -u altında
 # "gnc: unbound variable" patlar. (bekci.sh'teki PORT_OF doğru örnektir.)
 declare -A PORTS=([gnc-inc]=3000 [gnc-erp]=3001 [randevu]=3002 [kaloriai]=3003
-                  [fruitstorm]=3004 [cubiq]=3005 [petguardian]=3006 [gridpop]=3007)
+                  [fruitstorm]=3004 [cubiq]=3005 [petguardian]=3006 [gridpop]=3007
+                  [randevu-hatirlatma]=3011)
 
 info()  { echo -e "\033[0;32m[+]\033[0m $*"; }
 warn()  { echo -e "\033[0;33m[!]\033[0m $*"; }

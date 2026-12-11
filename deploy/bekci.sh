@@ -53,13 +53,21 @@ flock -n 8 || { log "Dağıtım sürüyor — bu tur atlanıyor."; exit 0; }
 #    ecosystem.config.cjs içindeki name alanları kullanılır.
 # ---------------------------------------------------------------------------
 declare -A PORT_OF=([gnc-inc]=3000 [gnc-erp]=3001 [randevu]=3002 [kaloriai]=3003
-                   [fruitstorm]=3004 [cubiq]=3005 [petguardian]=3006 [gridpop]=3007)
+                   [fruitstorm]=3004 [cubiq]=3005 [petguardian]=3006 [gridpop]=3007
+                   [randevu-hatirlatma]=3011)
 declare -A HEALTH_OF=([gnc-inc]="/" [gnc-erp]="/api/health" [randevu]="/healthz" [kaloriai]="/api/health"
-                      [fruitstorm]="/api/health" [cubiq]="/api/health" [petguardian]="/" [gridpop]="/")
+                      [fruitstorm]="/api/health" [cubiq]="/api/health" [petguardian]="/" [gridpop]="/"
+                      [randevu-hatirlatma]="/health")
 
 SERVICES=$(node -e '
   try { const c = require("/opt/gnc/ecosystem.config.cjs");
         (c.apps||[]).forEach(a => console.log(a.name)); } catch {}' 2>/dev/null || true)
+
+# ERP'nin hatırlatma işçisi ayrı ecosystem dosyasıyla çalışabilir; pm2'de varsa
+# bekçi onu da izlemeli (yoksa 30 dk'da bir hatırlatma sessizce durur).
+if pm2 describe randevu-hatirlatma >/dev/null 2>&1; then
+  printf '%s\n' "$SERVICES" | grep -qx 'randevu-hatirlatma' || SERVICES="$SERVICES randevu-hatirlatma"
+fi
 
 # ---------------------------------------------------------------------------
 # 2) Servis sağlığı — düşükse kurtar

@@ -101,6 +101,25 @@ install -m 755 "$DEPLOY_DIR/oto-guncelle.sh" /usr/local/bin/gnc-oto-guncelle && 
 install -m 755 "$DEPLOY_DIR/bekci.sh"        /usr/local/bin/gnc-bekci        && ok "gnc-bekci"
 install -m 755 "$DEPLOY_DIR/backup.sh"       /usr/local/bin/gnc-backup       && ok "gnc-backup"
 
+# Kapsam modu (yalnız ERP + Randevu) etkinse oto-guncelle yaması ezilmiş olur:
+# yama olmadan cron, kapalı servisleri de çekip derlemeye çalışır.
+if [[ -f /etc/gnc/kapsam ]]; then
+  warn "kapsam modu etkin (/etc/gnc/kapsam) — oto-guncelle yeniden sınırlandırılıyor"
+  node - /usr/local/bin/gnc-oto-guncelle <<'PATCH'
+const fs = require("fs");
+const p = process.argv[2];
+let s = fs.readFileSync(p, "utf8");
+if (s.includes("GNC_REPOLAR")) { console.log("    yama zaten var"); process.exit(0); }
+s = s.replace("set -uo pipefail",
+  "set -uo pipefail\n[ -f /etc/gnc/kapsam ] && . /etc/gnc/kapsam");
+s = s.replace('for r in "${!RESTART_WITH[@]}"; do',
+  'for r in ${GNC_REPOLAR:-"${!RESTART_WITH[@]}"}; do');
+if (!s.includes("GNC_REPOLAR")) { console.error("    yama noktası bulunamadı"); process.exit(1); }
+fs.writeFileSync(p, s);
+console.log("    yalnız gnc-erp + randevu işlenecek");
+PATCH
+fi
+
 # ---------- 3) cron ----------
 echo
 info "cron kayıtları yazılıyor"

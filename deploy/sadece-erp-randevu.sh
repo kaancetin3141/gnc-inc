@@ -50,18 +50,46 @@ setup_reminders() {
   fi
   printf 'APP_URL=http://127.0.0.1:3001\nCRON_SECRET=%s\n' "$secret" >"$svc/.env"
   chmod 600 "$svc/.env"
-  cat >"$svc/ecosystem.cjs" <<EOF
+
+  # Süreci ANA ecosystem'e ekle: bekci.sh ve servis.sh yalnız oradan okuyor,
+  # ayrı dosyada kalırsa hatırlatma işçisi ölünce kimse kaldırmaz.
+  if [[ -f "$ECO" ]] && node - "$ECO" "$svc" "$bun" <<'NODE'
+const fs = require("fs");
+const p = process.argv[2], cwd = process.argv[3], bun = process.argv[4];
+let c;
+try { c = require(p); } catch { process.exit(1); }
+const apps = (c.apps || []).filter((a) => a.name !== "randevu-hatirlatma");
+apps.push({
+  name: "randevu-hatirlatma",
+  cwd,
+  script: bun,
+  args: "index.ts",
+  interpreter: "none",
+  max_memory_restart: "120M",
+  env: { NODE_ENV: "production" },
+});
+fs.writeFileSync(p, "module.exports = " + JSON.stringify({ apps }, null, 2) + ";\n");
+NODE
+  then
+    pm2 delete randevu-hatirlatma >/dev/null 2>&1 || true
+    if pm2 start "$ECO" --only randevu-hatirlatma >/dev/null 2>&1; then
+      ok "randevu-hatirlatma :3011 başlatıldı (ecosystem'e kayıtlı, bekçi izliyor)"
+    else
+      warn "randevu-hatirlatma başlatılamadı — pm2 logs randevu-hatirlatma"
+    fi
+  else
+    # ecosystem yok/okunamıyorsa kendi tanımıyla çalıştır
+    cat >"$svc/ecosystem.cjs" <<EOF
 module.exports = { apps: [{
   name: "randevu-hatirlatma", cwd: "$svc", script: "$bun", args: "index.ts",
   interpreter: "none", max_memory_restart: "120M",
   env: { NODE_ENV: "production" },
 }]};
 EOF
-  pm2 delete randevu-hatirlatma >/dev/null 2>&1 || true
-  if pm2 start "$svc/ecosystem.cjs" >/dev/null 2>&1; then
-    ok "randevu-hatirlatma :3011 başlatıldı (30 dk'da bir onay/hatırlatma e-postası)"
-  else
-    warn "randevu-hatirlatma başlatılamadı — pm2 logs randevu-hatirlatma"
+    pm2 delete randevu-hatirlatma >/dev/null 2>&1 || true
+    pm2 start "$svc/ecosystem.cjs" >/dev/null 2>&1 \
+      && ok "randevu-hatirlatma :3011 başlatıldı (ayrı ecosystem)" \
+      || warn "randevu-hatirlatma başlatılamadı — pm2 logs randevu-hatirlatma"
   fi
 }
 
