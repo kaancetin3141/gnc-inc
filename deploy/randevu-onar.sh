@@ -55,7 +55,7 @@ cd "$APP" || exit 1
 git config --global --add safe.directory "$APP" >/dev/null 2>&1 || true
 git remote set-url origin "$REPO"
 git fetch origin main --quiet || { err "git fetch başarısız (ağ/kimlik)"; exit 1; }
-git reset --hard origin/main
+git reset --hard origin/main || { err "git reset başarısız"; exit 1; }
 [[ -f .env ]] || printf 'CRM_BASE_URL=http://127.0.0.1:3001\nBASE_DOMAIN=gncinc.online\n' >.env
 ok "HEAD $(git rev-parse --short HEAD) · bk-shell: $(grep -c 'bk-shell' views.ts 2>/dev/null || true)"
 
