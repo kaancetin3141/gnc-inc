@@ -179,12 +179,15 @@ prepare_target() { # $1=dir
       --exclude '.env' --exclude 'db' --exclude 'public/uploads' \
       "$APP"/ "$d"/ >>"$LOG" 2>&1 || return 1
 
-    # Turbopack, proje dışına işaret eden node_modules SYMLINK'ini reddediyor.
-    # Bu yüzden gerçek dizin gibi görünen hardlink kopya kullanılır (disk maliyeti ~0).
+    # Turbopack proje dışına işaret eden node_modules SYMLINK'ini reddediyor.
+    # Bu yüzden gerçek kopya kullanılır (kaynak symlink ise readlink -f ile çözülür).
     rm -rf "$d/node_modules"
-    if ! cp -al "$APP/node_modules" "$d/node_modules" >>"$LOG" 2>&1; then
-      warn "hardlink kopya başarısız — normal kopya deneniyor"
-      cp -a "$APP/node_modules" "$d/node_modules" >>"$LOG" 2>&1 || return 1
+    NM_SRC="$(readlink -f "$APP/node_modules" 2>/dev/null || echo "$APP/node_modules")"
+    if ! rsync -a "$NM_SRC/" "$d/node_modules/" >>"$LOG" 2>&1; then
+      err "node_modules kopyalanamadı"; return 1
+    fi
+    if [[ -L "$d/node_modules" ]]; then
+      err "node_modules hâlâ symlink — kopya başarısız"; return 1
     fi
     # Build sırasında .env gerekebilir (NEXT_PUBLIC_* / DATABASE_URL)
     [[ -f "$APP/.env" ]] && cp -a "$APP/.env" "$d/.env"
@@ -271,6 +274,10 @@ do_update() {
 
   exec 9>"$LOCK"
   flock -w 1800 9 || { err "kilit alınamadı"; exit 1; }
+
+  FREE_MB=$(df -Pm / | awk 'NR==2{print $4}')
+  say "boş disk: ${FREE_MB} MB"
+  [[ "$FREE_MB" -ge 2000 ]] || { err "disk yetersiz (${FREE_MB}MB) — en az 2 GB gerekli (node_modules kopyası)"; exit 1; }
 
   say "== kaynak güncelleniyor =="
   git config --global --add safe.directory "$APP" >/dev/null 2>&1 || true
