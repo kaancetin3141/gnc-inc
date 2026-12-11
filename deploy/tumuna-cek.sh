@@ -18,13 +18,15 @@ set -uo pipefail
 export PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:$PATH"
 
 BASE="${GNC_BASE:-/opt/gnc}"
-LOCK=/var/lock/gnc-update.lock
+LOCK="${GNC_LOCK:-/var/lock/gnc-update.lock}"
 MODE=pull
 ONLY=""
+DETAY=0
 
 for a in "$@"; do
   case "$a" in
     --durum|-d) MODE=durum ;;
+    --detay|-v) DETAY=1 ;;
     -*) printf '[x] bilinmeyen seçenek: %s\n' "$a" >&2; exit 2 ;;
     *) ONLY="$a" ;;
   esac
@@ -81,21 +83,37 @@ for r in $(depolar); do
   fi
 
   before=$(git -C "$d" rev-parse --short HEAD 2>/dev/null || echo "?")
-  if ! git -C "$d" fetch --all --prune --quiet 2>/dev/null; then
+  if [[ $DETAY -eq 1 ]]; then
+    say ""
+    say "── $r ($br)"
+    say "   remote: $(git -C "$d" remote get-url origin 2>/dev/null || echo '?')"
+    say "   yerel : $before  $(git -C "$d" log -1 --format='%s' 2>/dev/null | head -c 90)"
+  fi
+
+  ferr=$(git -C "$d" fetch --all --prune --quiet 2>&1)
+  if [[ $? -ne 0 ]]; then
     printf '%-16s %-8s %-18s %s\n' "$r" "$br" "$before" "FETCH HATASI"
+    [[ -n "$ferr" ]] && say "   ↳ $(printf '%s' "$ferr" | tail -2 | tr '\n' ' ')"
     FAILED=$((FAILED + 1)); continue
   fi
 
   target="origin/$br"
   if [[ -z "$(git -C "$d" rev-parse --verify -q "$target" 2>/dev/null)" ]]; then
     printf '%-16s %-8s %-18s %s\n' "$r" "$br" "$before" "UZAK DAL YOK"
+    say "   ↳ uzakta '$br' dalı yok (mevcut: $(git -C "$d" branch -r 2>/dev/null | sed 's/^ *//' | tr '\n' ' '))"
     FAILED=$((FAILED + 1)); continue
+  fi
+
+  if [[ $DETAY -eq 1 ]]; then
+    say "   uzak  : $(git -C "$d" rev-parse --short "$target")  geride: $(git -C "$d" rev-list --count "HEAD..$target" 2>/dev/null) commit"
   fi
 
   # Yerelde takip edilmeyen/commit edilmiş değişiklik varsa onları da atarız;
   # sunucuda tek doğru kaynak Git'tir (oto-guncelle de reset --hard kullanır).
-  if ! git -C "$d" reset --hard "$target" --quiet 2>/dev/null; then
+  rerr=$(git -C "$d" reset --hard "$target" --quiet 2>&1)
+  if [[ $? -ne 0 ]]; then
     printf '%-16s %-8s %-18s %s\n' "$r" "$br" "$before" "RESET HATASI"
+    [[ -n "$rerr" ]] && say "   ↳ $(printf '%s' "$rerr" | tail -2 | tr '\n' ' ')"
     FAILED=$((FAILED + 1)); continue
   fi
 
@@ -109,6 +127,11 @@ for r in $(depolar); do
 done
 
 printf '%s\n' "------------------------------------------------------------------------------"
+if [[ $DETAY -eq 1 ]]; then
+  for d in "$BASE"/*/; do
+    [[ -d "${d}.git" ]] || say "   GIT YOK: $(basename "$d") — pull edilemez (elle kurulmuş/klonlanmamış)"
+  done
+fi
 say "değişen depo: $CHANGED · sorunlu: $FAILED"
 say ""
 say "Not: kod çekildi, süreçler yeniden başlatılmadı."
