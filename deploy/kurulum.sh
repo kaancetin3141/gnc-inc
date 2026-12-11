@@ -398,8 +398,8 @@ pm2 save >/dev/null 2>&1 || true
 # 6) pm2 ile servisler — TÜM Next uygulamaları output:standalone olduğu için
 #    .next/standalone/server.js + PORT env ile çalışır (next start KULLANILMAZ).
 #    gridpop: gnc-inc içindeki mini-landing vitrini 3007'yi servisler.
-#    petguardian: Flutter web derlemesini (build/web) kendi server.ts'i ile 3006'da
-#    servis eder. Derleme yoksa "web sürümü hazırlanıyor" sayfası döner.
+#    petguardian: Flutter web derlemesini (build/web) kendi server.mjs'i (Node) ile
+#    3006'da servis eder. Derleme yoksa "web sürümü hazırlanıyor" sayfası döner.
 #    Derlemeyi deploy/petguardian-web-kur.sh yayınlar (GitHub Actions → web dalı).
 # ----------------------------------------------------------------------------
 info "pm2 süreçleri tanımlanıyor (mod: $MODE)…"
@@ -420,7 +420,7 @@ module.exports = {
   apps: [
     { name: "gnc-inc", cwd: "$BASE_DIR/gnc-inc", script: "$NODE_BIN", args: ".next/standalone/server.js", interpreter: "none", max_memory_restart: "300M",
       env: { NODE_ENV: "production", PORT: "3000", HOSTNAME: "127.0.0.1", DATABASE_URL: "$(PGURL gnc_inc_user "${PASS[gnc_inc]}" gnc_inc)", NEXT_PUBLIC_SERVICES_MODE: "production" } },
-    { name: "petguardian", cwd: "$BASE_DIR/petguardian", script: "$BUN_BIN", args: "server.ts", interpreter: "none", max_memory_restart: "200M",
+    { name: "petguardian", cwd: "$BASE_DIR/petguardian", script: "$NODE_BIN", args: "server.mjs", interpreter: "none", max_memory_restart: "200M",
       env: { NODE_ENV: "production", PORT: "3006", HOSTNAME: "0.0.0.0" } },
     { name: "gridpop", cwd: "$BASE_DIR/gnc-inc", script: "$BUN_BIN", args: "mini-landing/gridpop.ts", interpreter: "none", max_memory_restart: "150M",
       env: { NODE_ENV: "production" } },
@@ -448,7 +448,7 @@ module.exports = {
       env: { NODE_ENV: "production", PORT: "3004", HOSTNAME: "127.0.0.1", DATABASE_URL: "$(PGURL fruitstorm_user "${PASS[fruitstorm]}" fruitstorm)" } },
     { name: "cubiq",       cwd: "$BASE_DIR/cubiq",       script: "$BUN_BIN", args: "server.ts", interpreter: "none", max_memory_restart: "150M",
       env: { NODE_ENV: "production" } },
-    { name: "petguardian", cwd: "$BASE_DIR/petguardian", script: "$BUN_BIN", args: "server.ts", interpreter: "none", max_memory_restart: "200M",
+    { name: "petguardian", cwd: "$BASE_DIR/petguardian", script: "$NODE_BIN", args: "server.mjs", interpreter: "none", max_memory_restart: "200M",
       env: { NODE_ENV: "production", PORT: "3006", HOSTNAME: "0.0.0.0" } },
     { name: "gridpop",     cwd: "$BASE_DIR/gnc-inc",     script: "$BUN_BIN", args: "mini-landing/gridpop.ts", interpreter: "none", max_memory_restart: "150M",
       env: { NODE_ENV: "production" } },
