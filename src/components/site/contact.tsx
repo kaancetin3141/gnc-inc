@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { toast } from "sonner";
-import { Send, Mail, MapPin, Loader2, Phone } from "lucide-react";
+import { Send, Mail, MapPin, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -11,8 +11,7 @@ import { SITE } from "@/lib/site-config";
 
 const QUICK_LINKS = [
   { icon: Mail, label: SITE.email, href: `mailto:${SITE.email}` },
-  { icon: Phone, label: "+90 (850) 000 00 00", href: "tel:+908500000000" },
-  { icon: MapPin, label: "İstanbul, Türkiye", href: null as unknown as string, static: true },
+  { icon: MapPin, label: "İstanbul, Türkiye", href: null },
 ];
 
 export function Contact() {
@@ -62,11 +61,9 @@ export function Contact() {
           <ul className="mt-8 space-y-4">
             {QUICK_LINKS.map((q) => (
               <li key={q.label}>
-                {q.href && !q.static ? (
+                {q.href ? (
                   <a
                     href={q.href}
-                    target={q.external ? "_blank" : undefined}
-                    rel={q.external ? "noreferrer" : undefined}
                     className="meta-link inline-flex items-center gap-3 text-sm"
                   >
                     <span className="flex size-8 items-center justify-center rounded-full border border-white/15">

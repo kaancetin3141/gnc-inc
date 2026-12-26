@@ -9,6 +9,7 @@ export type LandingData = {
   platforms: string[];
   desc: string[];
   features: { title: string; desc: string }[];
+  screenshots?: { file: string; alt: string }[]; // mini-landing/img içindeki dosyalar
   accent: string; // oklch vurgu rengi
 };
 
@@ -45,6 +46,8 @@ export function renderLanding(d: LandingData): string {
   .cell { background:var(--ink2); padding:28px; }
   .cell h3 { font-size:15px; margin-bottom:8px; }
   .cell p { font-size:14px; color:var(--mut); }
+  .shots { display:flex; gap:20px; justify-content:center; flex-wrap:wrap; margin-bottom:64px; }
+  .shots img { width:min(260px,80vw); height:auto; border-radius:24px; border:1px solid var(--line); }
   section.about { padding:24px 0 72px; }
   .about p { color:var(--mut); max-width:720px; margin:0 auto 16px; text-align:center; font-size:16px; }
   footer { border-top:1px solid var(--line); padding:36px 0; text-align:center; color:var(--mut); font-size:13px; }
@@ -72,6 +75,7 @@ export function renderLanding(d: LandingData): string {
     </div>
   </div>
   <div class="wrap">
+    ${d.screenshots ? `<div class="shots">${d.screenshots.map((s) => `<img src="/img/${s.file}" alt="${s.alt}" />`).join("")}</div>` : ""}
     <div class="grid">
       ${d.features.map((f) => `<div class="cell"><h3>${f.title}</h3><p>${f.desc}</p></div>`).join("\n      ")}
     </div>
@@ -99,6 +103,8 @@ export function serveLanding(d: LandingData) {
           headers: { "content-type": "application/json" },
         });
       }
+      const shot = d.screenshots?.find((s) => url.pathname === `/img/${s.file}`);
+      if (shot) return new Response(Bun.file(`${import.meta.dir}/img/${shot.file}`));
       return new Response(html, { headers: { "content-type": "text/html; charset=utf-8" } });
     },
   });

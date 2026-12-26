@@ -29,7 +29,7 @@ async function checkOne(port: number, healthPath: string): Promise<{ ok: boolean
       headers: { "user-agent": "gnc-inc/status/1.0" },
     });
     clearTimeout(t);
-    return { ok: res.status >= 200 && res.status < 500, ms: Date.now() - start };
+    return { ok: res.ok, ms: Date.now() - start };
   } catch {
     clearTimeout(t);
     return { ok: false, ms: null };
@@ -44,7 +44,9 @@ export async function GET() {
   }
   const results = await Promise.all(
     SERVICES.map(async (s): Promise<StatusEntry> => {
-      const r = await checkOne(s.port, s.healthPath);
+      let r = await checkOne(s.healthPort ?? s.port, s.healthPath);
+      // Köprüsüz kurulum: servisin kendi portuna bak
+      if (!r.ok && s.healthPort) r = await checkOne(s.port, s.healthPath);
       return {
         id: s.id,
         name: s.name,
