@@ -14,7 +14,7 @@ serveLanding({
   features: [
     { title: "Haritalı sahiplenme", desc: "Konumunuza en yakın sahiplendirme ilanlarını harita üzerinde keşfedin." },
     { title: "Bakıcı ağı", desc: "Seyahat halindeyken dostunuz için güvenilir bakıcı bulun." },
-    { title: "Bakım takvimi", desc: "Aşı, veteriner ve beslenme hatırlatıcıları — hiçbir şey unutulmaz." },
+    { title: "Uygulama içi mesajlaşma", desc: "Başvurduğunuz ilanın sahibiyle uygulamadan ayrılmadan yazışın." },
     { title: "Mağaza & kiralama", desc: "Aksesuar ve ekipman ihtiyaçları uygulamada, tek hesapla." },
   ],
   accent: "oklch(0.72 0.14 168)",

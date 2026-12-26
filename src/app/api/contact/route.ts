@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { db } from "@/lib/db";
+import { checkRateLimit, clientIp } from "@/lib/rate-limit";
 
 export const dynamic = "force-dynamic";
 
@@ -14,6 +15,12 @@ const contactSchema = z.object({
 // POST /api/contact — iletişim formu → PostgreSQL
 export async function POST(req: NextRequest) {
   try {
+    if (!checkRateLimit(`contact:${clientIp(req)}`, 5, 10 * 60_000).allowed) {
+      return NextResponse.json(
+        { ok: false, error: "Çok fazla deneme yaptınız. Lütfen 10 dakika sonra tekrar deneyin." },
+        { status: 429 },
+      );
+    }
     const body = await req.json();
     const parsed = contactSchema.safeParse(body);
     if (!parsed.success) {
