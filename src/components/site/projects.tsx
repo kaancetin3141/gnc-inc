@@ -177,6 +177,13 @@ function ProjectCard({ p, onDetails }: { p: ProjectData; onDetails: (p: ProjectD
             </Badge>
           </div>
         )}
+        {p.status === "soon" && (
+          <div className="absolute right-3 top-3">
+            <Badge variant="secondary" className="glass text-[10px]">
+              Yakında
+            </Badge>
+          </div>
+        )}
       </div>
 
       <div className="flex flex-1 flex-col p-5">
@@ -216,7 +223,8 @@ function ProjectCard({ p, onDetails }: { p: ProjectData; onDetails: (p: ProjectD
 export function Projects({ projects }: { projects: ProjectData[] }) {
   const [selected, setSelected] = useState<ProjectData | null>(null);
   const featured = projects.filter((p) => p.featured);
-  const rest = projects.filter((p) => !p.featured);
+  const upcoming = projects.filter((p) => !p.featured && p.status === "soon");
+  const rest = projects.filter((p) => !p.featured && p.status !== "soon");
 
   return (
     <div id="projeler" className="scroll-mt-20">
@@ -243,6 +251,30 @@ export function Projects({ projects }: { projects: ProjectData[] }) {
                 <ProjectCard p={p} onDetails={setSelected} />
               </Reveal>
             ))}
+          </div>
+        </section>
+      )}
+
+      {/* Henüz yayında olmayan projeler */}
+      {upcoming.length > 0 && (
+        <section id="yakinda" className="scroll-mt-20 border-t border-border/70">
+          <div className="section-x py-16 sm:py-24">
+            <Reveal className="max-w-2xl">
+              <h2 className="text-balance text-3xl font-bold tracking-tight sm:text-4xl">
+                Yayına hazırlananlar
+              </h2>
+              <p className="mt-3 text-pretty text-muted-foreground">
+                Geliştirdiğimiz ve sıradaki yayınlar için hazırladığımız projeler.
+              </p>
+            </Reveal>
+
+            <div className="mt-10 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
+              {upcoming.map((p, i) => (
+                <Reveal key={p.slug} delay={Math.min(i * 0.07, 0.28)}>
+                  <ProjectCard p={p} onDetails={setSelected} />
+                </Reveal>
+              ))}
+            </div>
           </div>
         </section>
       )}

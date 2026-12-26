@@ -1,4 +1,5 @@
 import { db } from "@/lib/db";
+import { UPCOMING_PROJECTS } from "@/lib/upcoming-projects";
 import { SiteHeader } from "@/components/site/site-header";
 import { Hero } from "@/components/site/hero";
 import { QuickLinks } from "@/components/site/quick-links";
@@ -43,7 +44,11 @@ async function getProjects(): Promise<ProjectData[]> {
 }
 
 export default async function Home() {
-  const projects = await getProjects();
+  const rows = await getProjects();
+  const projects = [
+    ...rows,
+    ...UPCOMING_PROJECTS.filter((u) => !rows.some((r) => r.slug === u.slug)),
+  ];
 
   /*
    * Meta.com akışı: sticky header → tam ekran koyu hero → ürün hızlı-linkleri →
