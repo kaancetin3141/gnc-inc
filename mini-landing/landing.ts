@@ -10,6 +10,7 @@ export type LandingData = {
   desc: string[];
   features: { title: string; desc: string }[];
   screenshots?: { file: string; alt: string }[]; // mini-landing/img içindeki dosyalar
+  privacy?: string[]; // verilirse /gizlilik sayfası açılır (mağazalar bu adresi ister)
   accent: string; // oklch vurgu rengi
 };
 
@@ -86,14 +87,32 @@ export function renderLanding(d: LandingData): string {
   </div>
 </main>
 <footer>
-  <div class="wrap">© ${year} <b>GNC Yazılım ve Dijital Ürünler</b> · ${d.name}, GNC Inc çatısı altında geliştirilir.</div>
+  <div class="wrap">© ${year} <b>GNC Yazılım ve Dijital Ürünler</b> · ${d.name}, GNC Inc çatısı altında geliştirilir.${d.privacy ? ` · <a href="/gizlilik">Gizlilik</a>` : ""}</div>
 </footer>
+</body>
+</html>`;
+}
+
+function renderPrivacy(d: LandingData): string {
+  return `<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>${d.name} Gizlilik Politikası</title>
+<style>body{max-width:680px;margin:0 auto;padding:48px 24px;background:#0b1210;color:#f7faf9;font-family:Inter,system-ui,sans-serif;line-height:1.7}p{color:#a9bdb7;margin:0 0 16px}a{color:${d.accent}}</style>
+</head>
+<body>
+<h1>${d.name} Gizlilik Politikası</h1>
+${(d.privacy ?? []).map((p) => `<p>${p}</p>`).join("\n")}
+<p><a href="/">${d.name}</a></p>
 </body>
 </html>`;
 }
 
 export function serveLanding(d: LandingData) {
   const html = renderLanding(d);
+  const privacyHtml = renderPrivacy(d);
   Bun.serve({
     port: d.port,
     async fetch(req) {
@@ -103,6 +122,8 @@ export function serveLanding(d: LandingData) {
           headers: { "content-type": "application/json" },
         });
       }
+      if (d.privacy && url.pathname === "/gizlilik")
+        return new Response(privacyHtml, { headers: { "content-type": "text/html; charset=utf-8" } });
       const shot = d.screenshots?.find((s) => url.pathname === `/img/${s.file}`);
       if (shot) return new Response(Bun.file(`${import.meta.dir}/img/${shot.file}`));
       return new Response(html, { headers: { "content-type": "text/html; charset=utf-8" } });
