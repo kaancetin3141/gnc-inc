@@ -7,6 +7,7 @@ import { Menu, Moon, Sun, ArrowUpRight, ChevronDown, LayoutGrid } from "lucide-r
 import { Button } from "@/components/ui/button";
 import {
   Sheet,
+  SheetClose,
   SheetContent,
   SheetHeader,
   SheetTitle,
@@ -92,7 +93,7 @@ function ProductsMegaMenu({ projects }: { projects: ProjectData[] }) {
                         href={
                           p.port != null && p.prodDomain
                             ? serviceUrl({ port: p.port, prodDomain: p.prodDomain })
-                            : "#projeler"
+                            : "#yakinda"
                         }
                         className="group flex items-center justify-between gap-2 rounded-lg px-2.5 py-2 transition-colors hover:bg-accent"
                       >
@@ -119,7 +120,7 @@ function ProductsMegaMenu({ projects }: { projects: ProjectData[] }) {
           {/* Alt şerit — tümüne göz at */}
           <div className="mt-5 flex items-center justify-between border-t border-border/70 pt-4">
             <p className="text-xs text-muted-foreground">
-              {projects.length} canlı ürün — hepsi kendi sunucumuzda
+              {projects.filter((p) => p.status === "live").length} canlı ürün — hepsi kendi sunucumuzda
             </p>
             <a
               href="#projeler"
@@ -185,6 +186,7 @@ function ThemeToggle() {
 export function SiteHeader({ projects }: { projects: ProjectData[] }) {
   // Meta header'ı her zaman katıdır (cam efekti YOK); scroll'da sadece saç-teli gölge eklenir
   const [scrolled, setScrolled] = useState(false);
+  const menuButton = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 8);
@@ -236,11 +238,19 @@ export function SiteHeader({ projects }: { projects: ProjectData[] }) {
 
           <Sheet>
             <SheetTrigger asChild>
-              <Button variant="ghost" size="icon" className="md:hidden" aria-label="Menüyü aç">
+              <Button ref={menuButton} variant="ghost" size="icon" className="md:hidden" aria-label="Menüyü aç">
                 <Menu className="size-5" />
               </Button>
             </SheetTrigger>
-            <SheetContent side="right" className="w-72 overflow-y-auto">
+            <SheetContent
+              side="right"
+              className="w-72 overflow-y-auto"
+              onCloseAutoFocus={(e) => {
+                // Varsayılan odak dönüşü sayfayı kaydırıp bağlantının hedefini kaçırıyor
+                e.preventDefault();
+                menuButton.current?.focus({ preventScroll: true });
+              }}
+            >
               <SheetHeader>
                 <SheetTitle className="text-left">GNC Inc</SheetTitle>
               </SheetHeader>
@@ -250,33 +260,35 @@ export function SiteHeader({ projects }: { projects: ProjectData[] }) {
                   Ürünler
                 </p>
                 {projects.map((p) => (
-                  <a
-                    key={p.slug}
-                    href={
-                      p.port != null && p.prodDomain
-                        ? serviceUrl({ port: p.port, prodDomain: p.prodDomain })
-                        : "#projeler"
-                    }
-                    className="flex items-center justify-between rounded-full px-3 py-2.5 text-sm font-medium text-foreground/90 transition-colors hover:bg-accent"
-                  >
-                    <span className="flex items-center gap-2">
-                      {p.name}
-                      {p.status === "live" && (
-                        <span className="size-1.5 rounded-full bg-primary" aria-hidden="true" />
-                      )}
-                    </span>
-                    <ArrowUpRight className="size-3.5 text-muted-foreground" />
-                  </a>
+                  <SheetClose asChild key={p.slug}>
+                    <a
+                      href={
+                        p.port != null && p.prodDomain
+                          ? serviceUrl({ port: p.port, prodDomain: p.prodDomain })
+                          : "#yakinda"
+                      }
+                      className="flex items-center justify-between rounded-full px-3 py-2.5 text-sm font-medium text-foreground/90 transition-colors hover:bg-accent"
+                    >
+                      <span className="flex items-center gap-2">
+                        {p.name}
+                        {p.status === "live" && (
+                          <span className="size-1.5 rounded-full bg-primary" aria-hidden="true" />
+                        )}
+                      </span>
+                      <ArrowUpRight className="size-3.5 text-muted-foreground" />
+                    </a>
+                  </SheetClose>
                 ))}
                 <div className="my-2 border-t border-border/70" />
                 {NAV.map((n) => (
-                  <a
-                    key={n.href}
-                    href={n.href}
-                    className="rounded-full px-3 py-3 text-base font-medium text-foreground/90 transition-colors hover:bg-accent"
-                  >
-                    {n.label}
-                  </a>
+                  <SheetClose asChild key={n.href}>
+                    <a
+                      href={n.href}
+                      className="rounded-full px-3 py-3 text-base font-medium text-foreground/90 transition-colors hover:bg-accent"
+                    >
+                      {n.label}
+                    </a>
+                  </SheetClose>
                 ))}
                 <a
                   href={serviceUrl({ port: 3001, prodDomain: "crm.gncinc.online" })}
