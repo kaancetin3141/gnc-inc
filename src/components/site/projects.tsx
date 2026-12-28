@@ -44,7 +44,7 @@ function Showcase({
   const dark = index % 2 === 1; // 2. ve 4. vitrin mürekkep siyahı
   const flip = index % 2 === 1; // görsel/metin sırası dönüşümlü
   const href =
-    p.port != null && p.prodDomain ? serviceUrl({ port: p.port, prodDomain: p.prodDomain }) : null;
+    p.prodDomain ? serviceUrl({ port: p.port, prodDomain: p.prodDomain }) : null;
 
   const body = (
     <div className="flex flex-col items-start">
@@ -149,7 +149,7 @@ function Showcase({
 /** Standart ürün kartı — Meta'nın içerik kartı ızgarası */
 function ProjectCard({ p, onDetails }: { p: ProjectData; onDetails: (p: ProjectData) => void }) {
   const href =
-    p.port != null && p.prodDomain ? serviceUrl({ port: p.port, prodDomain: p.prodDomain }) : null;
+    p.prodDomain ? serviceUrl({ port: p.port, prodDomain: p.prodDomain }) : null;
 
   return (
     <article className="group relative flex h-full flex-col overflow-hidden rounded-3xl border border-border/70 bg-card transition-all hover:-translate-y-1 hover:shadow-xl hover:shadow-black/5">
@@ -223,8 +223,21 @@ function ProjectCard({ p, onDetails }: { p: ProjectData; onDetails: (p: ProjectD
 export function Projects({ projects }: { projects: ProjectData[] }) {
   const [selected, setSelected] = useState<ProjectData | null>(null);
   const featured = projects.filter((p) => p.featured);
-  const upcoming = projects.filter((p) => !p.featured && p.status === "soon");
-  const rest = projects.filter((p) => !p.featured && p.status !== "soon");
+  const rest = projects.filter((p) => !p.featured);
+  const groups = [
+    {
+      title: "Diğer uygulamalar",
+      desc: "Çizimden randevuya, farklı ihtiyaçlar için geliştirdiğimiz uygulamalar.",
+      items: rest.filter((p) => p.category !== "game"),
+      grid: "sm:grid-cols-2 lg:grid-cols-4",
+    },
+    {
+      title: "Ve oyunlar",
+      desc: "Ekosistemin eğlence kanadı — her biri oynanabilir, her biri kendi başına bir ürün.",
+      items: rest.filter((p) => p.category === "game"),
+      grid: "sm:grid-cols-2 lg:grid-cols-3",
+    },
+  ].filter((g) => g.items.length > 0);
 
   return (
     <div id="projeler" className="scroll-mt-20">
@@ -234,50 +247,24 @@ export function Projects({ projects }: { projects: ProjectData[] }) {
       ))}
 
       {/* Diğer ürünler: Meta içerik kartı ızgarası */}
-      {rest.length > 0 && (
-        <section className="section-x py-16 sm:py-24">
+      {groups.map((g) => (
+        <section key={g.title} className="section-x py-16 sm:py-24">
           <Reveal className="max-w-2xl">
             <h2 className="text-balance text-3xl font-bold tracking-tight sm:text-4xl">
-              Ve oyunlar
+              {g.title}
             </h2>
-            <p className="mt-3 text-pretty text-muted-foreground">
-              Ekosistemin eğlence kanadı — her biri oynanabilir, her biri kendi başına bir ürün.
-            </p>
+            <p className="mt-3 text-pretty text-muted-foreground">{g.desc}</p>
           </Reveal>
 
-          <div className="mt-10 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
-            {rest.map((p, i) => (
+          <div className={`mt-10 grid grid-cols-1 gap-5 ${g.grid}`}>
+            {g.items.map((p, i) => (
               <Reveal key={p.slug} delay={Math.min(i * 0.07, 0.28)}>
                 <ProjectCard p={p} onDetails={setSelected} />
               </Reveal>
             ))}
           </div>
         </section>
-      )}
-
-      {/* Henüz yayında olmayan projeler */}
-      {upcoming.length > 0 && (
-        <section id="yakinda" className="scroll-mt-20 border-t border-border/70">
-          <div className="section-x py-16 sm:py-24">
-            <Reveal className="max-w-2xl">
-              <h2 className="text-balance text-3xl font-bold tracking-tight sm:text-4xl">
-                Yayına hazırlananlar
-              </h2>
-              <p className="mt-3 text-pretty text-muted-foreground">
-                Geliştirdiğimiz ve sıradaki yayınlar için hazırladığımız projeler.
-              </p>
-            </Reveal>
-
-            <div className="mt-10 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
-              {upcoming.map((p, i) => (
-                <Reveal key={p.slug} delay={Math.min(i * 0.07, 0.28)}>
-                  <ProjectCard p={p} onDetails={setSelected} />
-                </Reveal>
-              ))}
-            </div>
-          </div>
-        </section>
-      )}
+      ))}
 
       {/* Ürün detay diyaloğu — portföy merkezi */}
       <ProductModal project={selected} open={selected != null} onOpenChange={(o) => !o && setSelected(null)} />

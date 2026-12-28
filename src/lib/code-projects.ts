@@ -1,20 +1,19 @@
 import type { ProjectData } from "@/components/site/projects";
 
 /**
- * Henüz yayında olmayan projeler. Otomatik dağıtım seed çalıştırmadığı için
- * veritabanında değil kodda durur. Proje yayına girince prisma/seed.ts'e
- * port + prodDomain ile eklenir; aynı slug veritabanında varsa o kayıt geçerlidir.
+ * Veritabanı yerine kodda duran projeler: otomatik dağıtım seed çalıştırmadığı
+ * için sonradan eklenenler buradan gelir. Aynı slug veritabanında varsa o kayıt geçerlidir.
  */
-export const UPCOMING_PROJECTS: ProjectData[] = [
+export const CODE_PROJECTS: ProjectData[] = [
   {
     slug: "cizer",
     name: "Çizer",
     tagline: "Mimarlar için 2B ve 3B çizim",
     description:
-      "Mimarlar, iç mimarlar ve mimarlık öğrencileri için Türkçe çizim ve modelleme uygulaması. Planı 2B çizin, aynı çizimden duvar, döşeme ve çatıyla 3B modele geçin. Tek kod tabanından web, masaüstü ve mobil için geliştiriliyor.",
+      "Mimarlar, iç mimarlar ve mimarlık öğrencileri için Türkçe çizim ve modelleme uygulaması. Planı 2B çizin, aynı çizimden duvar, döşeme ve çatıyla 3B modele geçin. Tarayıcıda çalışır; masaüstü ve mobil sürümleri geliştiriliyor.",
     category: "product",
     port: null,
-    prodDomain: null,
+    prodDomain: "cizer.gncinc.online",
     techStack: "TypeScript, React, Three.js, Vite, Tauri, Capacitor",
     features: JSON.stringify([
       "Çizgi, çoklu çizgi, daire, yay, metin ve ölçü araçları",
@@ -25,7 +24,7 @@ export const UPCOMING_PROJECTS: ProjectData[] = [
       "Komut satırı ve klavye kısayollarıyla çizim",
     ]),
     image: "/images/proj-cizer.jpg",
-    status: "soon",
+    status: "live",
     featured: false,
   },
   {
@@ -35,8 +34,8 @@ export const UPCOMING_PROJECTS: ProjectData[] = [
     description:
       "Çiftler için ortak bir uygulama: yapılacaklar, önemli günler, anı defteri, sohbet ve birlikte oynanan oyunlar tek yerde. Davet koduyla eşleşin, her şeyi iki kişi birlikte kullanın.",
     category: "product",
-    port: null,
-    prodDomain: null,
+    port: 3008,
+    prodDomain: "ikimiz.gncinc.online",
     techStack: "Next.js 16, TypeScript, Prisma, SQLite, Tailwind CSS",
     features: JSON.stringify([
       "Davet koduyla iki kişilik ortak alan",
@@ -47,7 +46,7 @@ export const UPCOMING_PROJECTS: ProjectData[] = [
       "İsteğe bağlı konum paylaşımı",
     ]),
     image: "/images/proj-ikimiz.jpg",
-    status: "soon",
+    status: "live",
     featured: false,
   },
   {
@@ -57,8 +56,8 @@ export const UPCOMING_PROJECTS: ProjectData[] = [
     description:
       "Berber salonları için online randevu ve işletme yönetimi. Müşteri hizmeti, berberi ve saati seçer; salon sahibi randevuları, çalışanları, müşterileri ve yorumları tek panelden yönetir.",
     category: "product",
-    port: null,
-    prodDomain: null,
+    port: 3009,
+    prodDomain: "usta-berber.gncinc.online",
     techStack: "Next.js 16, TypeScript, Prisma, SQLite, Tailwind CSS, PWA",
     features: JSON.stringify([
       "4 adımda online randevu: hizmet, berber, saat, onay",
@@ -69,7 +68,7 @@ export const UPCOMING_PROJECTS: ProjectData[] = [
       "Portföy galerisi, puan ve yorum yönetimi",
     ]),
     image: "/images/proj-usta-berber.jpg",
-    status: "soon",
+    status: "live",
     featured: false,
   },
 ];

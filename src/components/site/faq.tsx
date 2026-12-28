@@ -13,11 +13,11 @@ import { SITE } from "@/lib/site-config";
 const FAQS = [
   {
     q: "GNC Inc tam olarak ne yapıyor?",
-    a: "Kendi dijital ürünlerimizi geliştiriyor ve hepsini kendi sunucumuzda yaşatıyoruz: ERP/CRM, randevu platformu, AI destekli beslenme asistanı, iki bulut oyunu ve iki mobil uygulama. Bunların yanında dışarıdan özel yazılım ve danışmanlık projeleri de üstleniyoruz — ihtiyacınız ne ise aynı disiplinle yaklaşıyoruz.",
+    a: "Kendi dijital ürünlerimizi geliştiriyor ve hepsini kendi sunucumuzda yaşatıyoruz: ERP/CRM, randevu platformu, AI destekli beslenme asistanı, çizim programı, çift uygulaması, berber salonu yönetimi, iki bulut oyunu ve iki mobil uygulama. Bunların yanında dışarıdan özel yazılım ve danışmanlık projeleri de üstleniyoruz — ihtiyacınız ne ise aynı disiplinle yaklaşıyoruz.",
   },
   {
     q: "Ürünlerinizi kendi sunucunuzda mı barındırıyorsunuz?",
-    a: "Evet. Tüm web servislerimiz tek bir sunucu üzerinde, her biri kendi PostgreSQL 17 veritabanıyla ayrık çalışacak şekilde kurgulandı. Bu yaklaşım veri izolasyonunu, yedeklemeyi ve olası bir sorunun diğer sistemleri etkilememesini garanti ediyor.",
+    a: "Evet. Tüm web servislerimiz tek bir sunucu üzerinde, her biri kendi veritabanıyla ayrık çalışacak şekilde kurgulandı. Bu yaklaşım veri izolasyonunu, yedeklemeyi ve olası bir sorunun diğer sistemleri etkilememesini garanti ediyor.",
   },
   {
     q: "Özel yazılım projesi için nasıl teklif alabilirim?",

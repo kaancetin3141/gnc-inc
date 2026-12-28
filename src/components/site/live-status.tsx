@@ -56,7 +56,7 @@ export function LiveStatus() {
             Canlı Sistem Durumu
           </h2>
           <p className="mt-3 text-pretty text-muted-foreground">
-            Bu sayfa, kendi sunucumuzda attığımız {items?.length ?? 8} servisin nabzını gerçek
+            Bu sayfa, kendi sunucumuzda attığımız {items?.length ?? 10} servisin nabzını gerçek
             zamanlı tutar.{" "}
             {items && (
               <span className="font-medium text-foreground">
@@ -66,8 +66,8 @@ export function LiveStatus() {
           </p>
         </Reveal>
 
-        <div className="mt-10 grid grid-cols-1 gap-px overflow-hidden rounded-2xl border border-border/70 bg-border/70 sm:grid-cols-2 lg:grid-cols-4">
-          {(items ?? Array.from({ length: 8 })).map((s, idx) => {
+        <div className="mt-10 grid grid-cols-1 gap-px overflow-hidden rounded-2xl border border-border/70 bg-border/70 sm:grid-cols-2 lg:grid-cols-5">
+          {(items ?? Array.from({ length: 10 })).map((s, idx) => {
             if (!items) {
               return <Skeleton key={idx} className="h-28 rounded-none bg-muted/40" />;
             }
