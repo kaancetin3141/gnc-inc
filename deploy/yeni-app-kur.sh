@@ -134,6 +134,7 @@ EOF
   run "ikimiz: next build" nice -n 10 env NODE_OPTIONS="--max-old-space-size=$NODE_MEM" NEXT_TELEMETRY_DISABLED=1 timeout 2400 bash -c "cd '$d' && $BUN_BIN run build" || return 1
   [[ -f "$d/.next/standalone/server.js" ]] || { err "ikimiz: standalone server.js yok"; return 1; }
   printf '%s' "$cur" >"$STATE/ikimiz.sha"
+  pm2 delete ikimiz >/dev/null 2>&1 || true   # yeni derleme eski süreçte yayına girmez
   kur_ikimiz_pm2
 }
 
@@ -148,7 +149,7 @@ kur_ikimiz_pm2() {
   dburl=$(sed -n 's/^DATABASE_URL="\(.*\)"$/\1/p' "$d/.env" 2>/dev/null)
   nsecret=$(sed -n 's/^NEXTAUTH_SECRET="\(.*\)"$/\1/p' "$d/.env" 2>/dev/null)
   nurl=$(sed -n 's/^NEXTAUTH_URL="\(.*\)"$/\1/p' "$d/.env" 2>/dev/null)
-  cat >"$d/ecosystem.prod.cjs" <<EOF
+  cat >"$d/ecosystem.config.cjs" <<EOF
 module.exports = { apps: [{
   name: "ikimiz", cwd: "$d", script: "$NODE_BIN", args: ".next/standalone/server.js",
   interpreter: "none", max_memory_restart: "350M",
@@ -158,9 +159,9 @@ module.exports = { apps: [{
   },
 }]};
 EOF
-  chmod 600 "$d/ecosystem.prod.cjs"
+  chmod 600 "$d/ecosystem.config.cjs"
   pm2 delete ikimiz >/dev/null 2>&1 || true
-  pm2 start "$d/ecosystem.prod.cjs" >/dev/null 2>&1 || { err "ikimiz: pm2 başlatamadı"; return 1; }
+  pm2 start "$d/ecosystem.config.cjs" >/dev/null 2>&1 || { err "ikimiz: pm2 başlatamadı"; return 1; }
   pm2 save >/dev/null 2>&1 || true
   ok "ikimiz :3008 ayakta"
 }
@@ -196,6 +197,7 @@ EOF
   run "usta-berber: next build" nice -n 10 env NODE_OPTIONS="--max-old-space-size=$NODE_MEM" NEXT_TELEMETRY_DISABLED=1 timeout 2400 bash -c "cd '$d' && ./node_modules/.bin/next build" || return 1
   [[ -f "$d/.next/BUILD_ID" ]] || { err "usta-berber: build çıktısı yok"; return 1; }
   printf '%s' "$cur" >"$STATE/usta.sha"
+  pm2 delete usta-berber >/dev/null 2>&1 || true   # yeni derleme eski süreçte yayına girmez
   kur_usta_pm2
 }
 
@@ -209,8 +211,8 @@ usta_owner_seed() {
   out=$(cd "$d" && OWNER_MAIL="$mail" OWNER_PW="$pw" "$NODE_BIN" -e '
     const bcrypt = require("bcryptjs");
     const { PrismaClient } = require("@prisma/client");
+    const p = new PrismaClient();
     (async () => {
-      const p = new PrismaClient();
       const email = process.env.OWNER_MAIL, pw = process.env.OWNER_PW;
       const u = await p.user.findFirst({ where: { role: "OWNER" }, select: { email: true } });
       if (u) { console.log("OWNER_EXISTS:" + u.email); return; }
@@ -255,7 +257,7 @@ kur_usta_pm2() {
      && [[ "$(curl -s -o /dev/null -w '%{http_code}' -m 6 http://127.0.0.1:3009/ || echo 000)" != "000" ]]; then
     ok "usta-berber :3009 ayakta (yeniden başlatılmadı)"; return 0
   fi
-  cat >"$d/ecosystem.prod.cjs" <<EOF
+  cat >"$d/ecosystem.config.cjs" <<EOF
 module.exports = { apps: [{
   name: "usta-berber", cwd: "$d", script: "$NODE_BIN",
   args: "node_modules/next/dist/bin/next start -p 3009 -H 127.0.0.1",
@@ -263,9 +265,9 @@ module.exports = { apps: [{
   env: { NODE_ENV: "production" },
 }]};
 EOF
-  chmod 600 "$d/ecosystem.prod.cjs"
+  chmod 600 "$d/ecosystem.config.cjs"
   pm2 delete usta-berber >/dev/null 2>&1 || true
-  pm2 start "$d/ecosystem.prod.cjs" >/dev/null 2>&1 || { err "usta-berber: pm2 başlatamadı"; return 1; }
+  pm2 start "$d/ecosystem.config.cjs" >/dev/null 2>&1 || { err "usta-berber: pm2 başlatamadı"; return 1; }
   pm2 save >/dev/null 2>&1 || true
   ok "usta-berber :3009 ayakta"
 }
