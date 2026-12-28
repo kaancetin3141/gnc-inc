@@ -134,6 +134,7 @@ EOF
   run "ikimiz: next build" nice -n 10 env NODE_OPTIONS="--max-old-space-size=$NODE_MEM" NEXT_TELEMETRY_DISABLED=1 timeout 2400 bash -c "cd '$d' && $BUN_BIN run build" || return 1
   [[ -f "$d/.next/standalone/server.js" ]] || { err "ikimiz: standalone server.js yok"; return 1; }
   printf '%s' "$cur" >"$STATE/ikimiz.sha"
+  pm2 delete ikimiz >/dev/null 2>&1 || true   # yeni derleme eski süreçte yayına girmez
   kur_ikimiz_pm2
 }
 
@@ -196,6 +197,7 @@ EOF
   run "usta-berber: next build" nice -n 10 env NODE_OPTIONS="--max-old-space-size=$NODE_MEM" NEXT_TELEMETRY_DISABLED=1 timeout 2400 bash -c "cd '$d' && ./node_modules/.bin/next build" || return 1
   [[ -f "$d/.next/BUILD_ID" ]] || { err "usta-berber: build çıktısı yok"; return 1; }
   printf '%s' "$cur" >"$STATE/usta.sha"
+  pm2 delete usta-berber >/dev/null 2>&1 || true   # yeni derleme eski süreçte yayına girmez
   kur_usta_pm2
 }
 
