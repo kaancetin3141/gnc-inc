@@ -42,7 +42,7 @@ export function About() {
             üzerinde durur.
           </p>
           <p className="mt-3 text-pretty leading-relaxed text-muted-foreground">
-            Bugün ERP&apos;den mobil oyuna 7 ürün, 8 servis ve 17 veritabanı rolüyle{" "}
+            Bugün ERP&apos;den mobil oyuna 10 ürün, 10 servis ve 17 veritabanı rolüyle{" "}
             <strong className="font-semibold text-foreground">{SITE.domain}</strong> çatısı
             altında — hepsi canlı, hepsi ulaşılabilir.
           </p>

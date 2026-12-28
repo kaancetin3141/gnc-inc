@@ -3,7 +3,7 @@ import { SERVICES } from "@/lib/site-config";
 
 export const dynamic = "force-dynamic";
 
-// 15 sn sunucu-taraflı cache — sayfa her açılışta 8 istek atmasın
+// 15 sn sunucu-taraflı cache — sayfa her açılışta servis başına istek atmasın
 type StatusEntry = {
   id: string;
   name: string;
@@ -36,7 +36,7 @@ async function checkOne(port: number, healthPath: string): Promise<{ ok: boolean
   }
 }
 
-// GET /api/status — 8 canlı sistemin sağlık kontrolü
+// GET /api/status — canlı sistemlerin sağlık kontrolü
 export async function GET() {
   const now = Date.now();
   if (cache && now - cache.at < TTL) {

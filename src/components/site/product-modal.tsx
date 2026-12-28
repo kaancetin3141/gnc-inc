@@ -42,7 +42,7 @@ export function ProductModal({
     .filter(Boolean);
 
   const href =
-    project && project.port != null && project.prodDomain
+    project?.prodDomain
       ? serviceUrl({ port: project.port, prodDomain: project.prodDomain })
       : null;
 

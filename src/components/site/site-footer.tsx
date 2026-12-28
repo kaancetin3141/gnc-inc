@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { Globe, Loader2, Mail } from "lucide-react";
 import { SERVICES, SITE, serviceUrl } from "@/lib/site-config";
 import { LegalLinks } from "./legal";
+import { LINKS } from "./quick-links";
 
 /** Meta.com footer'ındaki bülten bloğu: başlık + e-posta + kaydol */
 function NewsletterForm() {
@@ -116,8 +117,8 @@ export function SiteFooter() {
               </span>
             </Link>
             <p className="mt-4 max-w-xs text-sm leading-relaxed text-muted-foreground">
-              {SITE.legal} — {SITE.domain} çatısı altında 7 canlı ürün, 8 servis ve PostgreSQL
-              tabanlı ayrık veri mimarisi.
+              {SITE.legal} — {SITE.domain} çatısı altında {LINKS.length} canlı ürün, {SERVICES.length} servis
+              ve ayrık veri mimarisi.
             </p>
             <div className="mt-5 flex items-center gap-2">
               <a
@@ -141,13 +142,13 @@ export function SiteFooter() {
           <nav aria-label="Ürünler" className="lg:col-span-3">
             <h3 className="text-sm font-semibold tracking-tight">Ürünler</h3>
             <ul className="mt-4 grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-1">
-              {SERVICES.filter((s) => s.port !== 3000).map((s) => (
-                <li key={s.id}>
+              {LINKS.map((s) => (
+                <li key={s.label}>
                   <a
                     href={serviceUrl(s)}
                     className="text-sm text-muted-foreground transition-colors hover:text-foreground"
                   >
-                    {s.name}
+                    {s.label}
                   </a>
                 </li>
               ))}
@@ -203,7 +204,7 @@ export function SiteFooter() {
               <span className="absolute inline-flex h-full w-full animate-ping-soft rounded-full bg-primary" />
               <span className="relative inline-flex size-1.5 rounded-full bg-primary" />
             </span>
-            Sunucu durumu: 8/8 sistem aktif — PostgreSQL 17
+            {SERVICES.length} sistem kendi sunucumuzda
           </p>
         </div>
       </div>

@@ -1,5 +1,5 @@
 import { db } from "@/lib/db";
-import { UPCOMING_PROJECTS } from "@/lib/upcoming-projects";
+import { CODE_PROJECTS } from "@/lib/code-projects";
 import { SiteHeader } from "@/components/site/site-header";
 import { Hero } from "@/components/site/hero";
 import { QuickLinks } from "@/components/site/quick-links";
@@ -47,7 +47,7 @@ export default async function Home() {
   const rows = await getProjects();
   const projects = [
     ...rows,
-    ...UPCOMING_PROJECTS.filter((u) => !rows.some((r) => r.slug === u.slug)),
+    ...CODE_PROJECTS.filter((u) => !rows.some((r) => r.slug === u.slug)),
   ];
 
   /*

@@ -25,7 +25,7 @@ export const metadata: Metadata = {
     template: "%s | GNC Inc",
   },
   description:
-    "GNC Inc: ERP/CRM'den yapay zekâ destekli beslenmeye, bulut oyunlarından mobil platformlara — 8 canlı dijital ürün, tek çatı. Next.js 16, PostgreSQL 17, Flutter.",
+    "GNC Inc: ERP/CRM'den yapay zekâ destekli beslenmeye, bulut oyunlarından mobil platformlara — 10 canlı dijital ürün, tek çatı. Next.js 16, PostgreSQL 17, Flutter.",
   keywords: [
     "GNC Inc",
     "GNC Yazılım",
@@ -37,6 +37,9 @@ export const metadata: Metadata = {
     "Cubiq",
     "PetGuardian",
     "GridPop",
+    "Çizer",
+    "İkimiz",
+    "Usta Berber",
     "gncinc.online",
   ],
   authors: [{ name: "Kaan Çetin" }],
@@ -44,7 +47,7 @@ export const metadata: Metadata = {
   openGraph: {
     title: "GNC Inc — Yazılım ve Dijital Ürünler",
     description:
-      "8 canlı dijital ürün: GNC ERP & CRM, Randevu, KaloriAI, Fruit Storm, Cubiq, PetGuardian, GridPop — tek çatı altında.",
+      "10 canlı dijital ürün: GNC ERP & CRM, Randevu, KaloriAI, Fruit Storm, Cubiq, PetGuardian, GridPop, Çizer, İkimiz, Usta Berber — tek çatı altında.",
     url: "https://gncinc.online",
     siteName: "GNC Inc",
     locale: "tr_TR",
@@ -53,7 +56,7 @@ export const metadata: Metadata = {
   twitter: {
     card: "summary_large_image",
     title: "GNC Inc — Yazılım ve Dijital Ürünler",
-    description: "8 canlı dijital ürün, tek çatı. gncinc.online",
+    description: "10 canlı dijital ürün, tek çatı. gncinc.online",
   },
   robots: { index: true, follow: true },
 };

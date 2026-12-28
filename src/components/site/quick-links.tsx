@@ -8,7 +8,7 @@ import { serviceUrl } from "@/lib/site-config";
  * Meta.com hero altı hızlı-link şeridi — "AI glasses / Meta VR Glasses / Meta Quest"
  * dilinin GNC karşılığı: tüm canlı ürünlere tek bakışta, sade altı çizgili metin.
  */
-const LINKS = [
+export const LINKS = [
   { label: "GNC ERP & CRM", port: 3001, prodDomain: "crm.gncinc.online" },
   { label: "Randevu", port: 3002, prodDomain: "randevu.gncinc.online" },
   { label: "KaloriAI", port: 3003, prodDomain: "kaloriai.gncinc.online" },
@@ -16,6 +16,9 @@ const LINKS = [
   { label: "Cubiq", port: 3005, prodDomain: "cubiq.gncinc.online" },
   { label: "PetGuardian", port: 3006, prodDomain: "petguardian.gncinc.online" },
   { label: "GridPop", port: 3007, prodDomain: "gridpop.gncinc.online" },
+  { label: "Çizer", port: null, prodDomain: "cizer.gncinc.online" },
+  { label: "İkimiz", port: 3008, prodDomain: "ikimiz.gncinc.online" },
+  { label: "Usta Berber", port: 3009, prodDomain: "usta-berber.gncinc.online" },
 ] as const;
 
 export function QuickLinks() {

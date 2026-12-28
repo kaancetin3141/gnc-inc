@@ -13,7 +13,7 @@ export type SystemService = {
   healthPort?: number;
 };
 
-/** 8 canlı sistem — sıralı port haritası (3000-3007) */
+/** Canlı sistemler — port haritası (3000-3009); Çizer statik olduğu için portu yok */
 export const SERVICES: SystemService[] = [
   { id: "gnc-inc", name: "GNC Inc", port: 3000, desc: "Kurumsal web platformu", kind: "web", prodDomain: "www.gncinc.online", healthPath: "/" },
   { id: "gnc-erp", name: "GNC ERP & CRM", port: 3001, desc: "Çok modüllü işletme süperapp'i", kind: "web", prodDomain: "crm.gncinc.online", healthPath: "/api/health", healthPort: 3100 },
@@ -23,6 +23,8 @@ export const SERVICES: SystemService[] = [
   { id: "cubiq", name: "Cubiq", port: 3005, desc: "Premium blok bulmaca", kind: "game", prodDomain: "cubiq.gncinc.online", healthPath: "/api/health" },
   { id: "petguardian", name: "PetGuardian", port: 3006, desc: "Evcil hayvan platformu", kind: "mobile", prodDomain: "petguardian.gncinc.online", healthPath: "/" },
   { id: "gridpop", name: "GridPop", port: 3007, desc: "Blok yerleştirme oyunu", kind: "game", prodDomain: "gridpop.gncinc.online", healthPath: "/" },
+  { id: "ikimiz", name: "İkimiz", port: 3008, desc: "Çiftler için ortak alan", kind: "web", prodDomain: "ikimiz.gncinc.online", healthPath: "/api" },
+  { id: "usta-berber", name: "Usta Berber", port: 3009, desc: "Berber salonu yönetimi", kind: "web", prodDomain: "usta-berber.gncinc.online", healthPath: "/api/services" },
 ];
 
 export const SITE = {
@@ -39,8 +41,8 @@ export const SITE = {
  * Sandbox/preview ortamında gateway üzerinden ?XTransformPort={port} ile,
  * üretimde alt alan adıyla (https://{sub}.gncinc.online) erişilir.
  */
-export function serviceUrl(s: { port: number; prodDomain: string }): string {
+export function serviceUrl(s: { port: number | null; prodDomain: string }): string {
   const mode = process.env.NEXT_PUBLIC_SERVICES_MODE ?? "sandbox";
-  if (mode === "production") return `https://${s.prodDomain}`;
+  if (mode === "production" || s.port == null) return `https://${s.prodDomain}`;
   return `/?XTransformPort=${s.port}`;
 }

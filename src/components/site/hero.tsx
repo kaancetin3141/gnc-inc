@@ -6,8 +6,8 @@ import { serviceUrl } from "@/lib/site-config";
 
 // Hero altı istatistik şeridi — Meta dili: düz sayılar, kart YOK
 const STATS = [
-  { value: "8", label: "Canlı Servis" },
-  { value: "7", label: "Ürün" },
+  { value: "10", label: "Canlı Servis" },
+  { value: "10", label: "Ürün" },
   { value: "17", label: "PostgreSQL Rolü" },
   { value: "3", label: "Platform" },
 ];
@@ -60,8 +60,8 @@ export function Hero() {
             className="ink-muted mt-6 max-w-xl text-pretty text-lg leading-relaxed"
           >
             ERP/CRM&apos;den yapay zekâ destekli beslenmeye, bulut oyunlarından mobil
-            platformlara — <strong className="font-semibold text-[oklch(0.97_0.004_168)]">7 dijital ürün</strong>{" "}
-            geliştiriyor ve hepsini kendi sunucumuzda, PostgreSQL 17 üzerinde yaşatıyoruz.
+            platformlara — <strong className="font-semibold text-[oklch(0.97_0.004_168)]">10 dijital ürün</strong>{" "}
+            geliştiriyor ve hepsini kendi sunucumuzda yaşatıyoruz.
           </motion.p>
 
           {/* Meta CTA dili: yuvarlak pill butonlar — solda dolu, sağda outline */}

@@ -91,9 +91,9 @@ function ProductsMegaMenu({ projects }: { projects: ProjectData[] }) {
                     <li key={p.slug}>
                       <a
                         href={
-                          p.port != null && p.prodDomain
+                          p.prodDomain
                             ? serviceUrl({ port: p.port, prodDomain: p.prodDomain })
-                            : "#yakinda"
+                            : "#projeler"
                         }
                         className="group flex items-center justify-between gap-2 rounded-lg px-2.5 py-2 transition-colors hover:bg-accent"
                       >
@@ -263,9 +263,9 @@ export function SiteHeader({ projects }: { projects: ProjectData[] }) {
                   <SheetClose asChild key={p.slug}>
                     <a
                       href={
-                        p.port != null && p.prodDomain
+                        p.prodDomain
                           ? serviceUrl({ port: p.port, prodDomain: p.prodDomain })
-                          : "#yakinda"
+                          : "#projeler"
                       }
                       className="flex items-center justify-between rounded-full px-3 py-2.5 text-sm font-medium text-foreground/90 transition-colors hover:bg-accent"
                     >
