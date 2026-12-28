@@ -130,7 +130,7 @@ EOF
   fi
   run "ikimiz: bağımlılıklar" nice -n 10 env NODE_OPTIONS="--max-old-space-size=$NODE_MEM" NEXT_TELEMETRY_DISABLED=1 timeout 900 "$BUN_BIN" install || return 1
   run "ikimiz: prisma generate + db push" env NODE_OPTIONS="--max-old-space-size=$NODE_MEM" bash -c \
-    "cd '$d' && (./node_modules/.bin/prisma generate && ./node_modules/.bin/prisma db push --accept-data-loss)" || return 1
+    "cd '$d' && (./node_modules/.bin/prisma generate && ./node_modules/.bin/prisma db push)" || return 1
   run "ikimiz: next build" nice -n 10 env NODE_OPTIONS="--max-old-space-size=$NODE_MEM" NEXT_TELEMETRY_DISABLED=1 timeout 2400 bash -c "cd '$d' && $BUN_BIN run build" || return 1
   [[ -f "$d/.next/standalone/server.js" ]] || { err "ikimiz: standalone server.js yok"; return 1; }
   printf '%s' "$cur" >"$STATE/ikimiz.sha"
@@ -191,7 +191,7 @@ EOF
   fi
   run "usta-berber: bağımlılıklar (npm ci)" nice -n 10 env NODE_OPTIONS="--max-old-space-size=$NODE_MEM" NEXT_TELEMETRY_DISABLED=1 timeout 1800 npm ci --no-audit --no-fund || return 1
   run "usta-berber: prisma generate + db push" env NODE_OPTIONS="--max-old-space-size=$NODE_MEM" bash -c \
-    "cd '$d' && (./node_modules/.bin/prisma generate && ./node_modules/.bin/prisma db push --accept-data-loss)" || return 1
+    "cd '$d' && (./node_modules/.bin/prisma generate && ./node_modules/.bin/prisma db push)" || return 1
   usta_owner_seed
   run "usta-berber: next build" nice -n 10 env NODE_OPTIONS="--max-old-space-size=$NODE_MEM" NEXT_TELEMETRY_DISABLED=1 timeout 2400 bash -c "cd '$d' && ./node_modules/.bin/next build" || return 1
   [[ -f "$d/.next/BUILD_ID" ]] || { err "usta-berber: build çıktısı yok"; return 1; }
